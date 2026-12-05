@@ -8,6 +8,7 @@ Plain JWT authentication -> use same secret key to **Sign** and **Verify** JWT
 3. Order-server: verify jwt token passed and allow to access the order resource.
 
 ### Limitation:
+- Use same secret key when sign and verify, if some service leak the secret its will effect others.
 - The header and payload are only Base64URL-encoded, meaning anyone can decode and read them without the secret key.
 - Cannot easily revoke a leaked token before it expires—keep access token lifetimes short.
 - Plaintext transmission over HTTP exposes the token to interception
