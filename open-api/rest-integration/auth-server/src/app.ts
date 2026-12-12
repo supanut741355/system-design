@@ -2,6 +2,8 @@
 // Kept separate from index.ts (which only starts the server) so later steps
 // can add routes here without touching startup / shutdown.
 import express, { type Express } from 'express';
+import { discoveryRouter } from './keys/discovery.route.js';
+import { jwksRouter } from './keys/jwks.route.js';
 import { errorHandler, notFound } from './middleware/error-handler.js';
 import { requestLog } from './middleware/request-log.js';
 import { healthRouter } from './modules/health/health.route.js';
@@ -17,6 +19,8 @@ export function createApp(): Express {
 
   // 3. routes
   app.use(healthRouter);
+  app.use(jwksRouter);
+  app.use(discoveryRouter);
 
   // 4. nothing matched -> 404; then ALL errors -> problem+json. Must be last.
   app.use(notFound);

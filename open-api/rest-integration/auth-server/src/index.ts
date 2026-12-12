@@ -1,7 +1,28 @@
-// Entry point: start the HTTP server, and stop cleanly on Ctrl+C / docker stop.
+// Entry point: load the signing key, start the HTTP server,
+// and stop cleanly on Ctrl+C / docker stop.
 import { createApp } from './app.js';
 import { config } from './config.js';
 import { pool } from './db.js';
+import { loadSigningKey } from './keys/signing-keys.js';
+
+// auth-server's whole job is signing tokens: without a key it must not start.
+// (A process manager / docker restart policy will retry once auth_db is up.)
+try {
+  const key = await loadSigningKey();
+  console.log(`${key.created ? 'created a new' : 'loaded the'} signing key, kid=${key.kid}`);
+} catch (err) {
+  console.error(`Cannot load the signing key (is auth_db up?): ${describe(err)}`);
+  await pool.end();
+  process.exit(1);
+}
+
+// "localhost" resolves to both ::1 and 127.0.0.1. When both connections fail,
+// Node throws an AggregateError whose own message is EMPTY: show the inner ones.
+function describe(err: unknown): string {
+  if (err instanceof AggregateError) return err.errors.map(describe).join('; ');
+  if (err instanceof Error) return err.message || err.name;
+  return String(err);
+}
 
 const server = createApp().listen(config.port, (err?: Error) => {
   // Express 5 passes listen errors (e.g. port already in use) to this callback.
