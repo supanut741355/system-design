@@ -3,7 +3,7 @@
 import { createApp } from './app.js';
 import { config } from './config.js';
 import { pool } from './db.js';
-import { loadSigningKey } from './keys/signing-keys.js';
+import { loadSigningKey } from './signing/signing-keys.js';
 
 // auth-server's whole job is signing tokens: without a key it must not start.
 // (A process manager / docker restart policy will retry once auth_db is up.)
