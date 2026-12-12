@@ -19,9 +19,9 @@ Each step lists what it adds and how to check it.
 - [x] **3. auth_db seed data**
   Adds `db/auth/02_seed.sql`: the permission catalog, roles, teams Alpha and Beta, users alice, bob, carol and dave, and each team's role matrix.
   Check: `db/checks/auth_seed.sql` shows each member's effective permissions per team.
-- [ ] **4. order_db schema + seed**
-  Adds the `orders` table and a few orders per team.
-  Check: each team's orders can be selected.
+- [x] **4. order_db schema + seed**
+  Adds `db/order/01_schema.sql` and `02_seed.sql`: the `orders` table, order numbers counted per team, and 3 Alpha + 2 Beta orders.
+  Check: `db/checks/order_db.sql` covers per-team numbering, a team-scoped lookup, and the rules.
 
 ## B. auth-server basics
 
@@ -108,4 +108,10 @@ Run the auth_db rule checks. They save nothing:
 
 ```bash
 docker compose exec -T postgres psql -U auth_app -d auth_db -q -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/checks/auth_schema.sql 2>&1 | grep -oE '(PASS|FAIL|ALL).*'
+```
+
+Run the order_db checks. They save nothing:
+
+```bash
+docker compose exec -T postgres psql -U order_app -d order_db -q -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/checks/order_db.sql
 ```
