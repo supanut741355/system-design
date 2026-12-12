@@ -1,2 +1,6 @@
 # compiled TypeScript output of each service
 dist/
+
+# curl cookie jars from the STEPS.md examples (they hold session cookies)
+jar.txt
+*.jar
