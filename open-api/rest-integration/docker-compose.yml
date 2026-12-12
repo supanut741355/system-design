@@ -1,0 +1,26 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      # Superuser: used only by the init script, never by the services. Dev only.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      # One login role per service. db/00_init.sh reads these.
+      AUTH_DB_PASSWORD: auth_app_pw
+      ORDER_DB_PASSWORD: order_app_pw
+    ports:
+      # Host port 5433, because 5432 is already taken on this machine.
+      - "5433:5432"
+    volumes:
+      # Every *.sh / *.sql file at the top of this folder runs ONCE,
+      # the first time the container starts with an empty data volume.
+      - ./db:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  pgdata:

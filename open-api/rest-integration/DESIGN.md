@@ -95,7 +95,7 @@ flowchart LR
 | --- | --- | --- |
 | **auth-server** | 3001 | User login, management API (team governance, integration lifecycle), OAuth token endpoint, JWKS, discovery, internal revocation feed. Owns `auth_db`. |
 | **order-service** | 3002 | Resource server. Verifies JWTs with JWKS, enforces team and permission, serves orders. Owns `order_db` and **never reads `auth_db`**. |
-| **postgres** | 5432 | One container with two databases: `auth_db` and `order_db`. |
+| **postgres** | 5433 (host) | One container with two databases: `auth_db` and `order_db`. Each service has its own login role (`auth_app`, `order_app`), which can connect only to its own database. |
 
 There are two planes:
 - **Management plane**: a human, through a browser UI or curl with a cookie jar, calls auth-server. The *user JWT* (`aud=management-api`) travels in an **HttpOnly cookie**.
@@ -685,10 +685,10 @@ Changing a member's role follows the same shape: a primary-owner check, then one
 ```
 open-api/rest-integration/
 ├── DESIGN.md
-├── docker-compose.yml            # postgres:17, mounts db/ into initdb
+├── docker-compose.yml            # postgres:17, host port 5433, mounts db/ into initdb
 ├── .env.example
 ├── db/
-│   ├── 00_create_databases.sql   # auth_db, order_db
+│   ├── 00_init.sh                # roles + DBs, then runs auth/*.sql and order/*.sql
 │   ├── auth/  01_schema.sql  02_seed.sql
 │   └── order/ 01_schema.sql  02_seed.sql
 ├── auth-server/                  # :3001

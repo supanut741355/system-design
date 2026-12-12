@@ -1,0 +1,97 @@
+# Build steps
+
+The design is in [DESIGN.md](DESIGN.md). We build it in small steps. After each step we stop, check that it works, and only then move on.
+
+Each step lists what it adds and how to check it.
+
+---
+
+## A. Database
+
+- [x] **1. Postgres in Docker: one database and one login role per service**
+  Adds `docker-compose.yml` and `db/00_init.sh`.
+  Check: `auth_db` and `order_db` exist, and `order_app` **cannot** connect to `auth_db`.
+- [ ] **2. auth_db schema**
+  Adds tables, keys, and the triggers that keep grants immutable and protect the primary owner.
+  Check: `\dt` lists every table, and an `UPDATE` on `integration_grants` fails.
+- [ ] **3. auth_db seed data**
+  Adds the permission catalog, roles, teams Alpha and Beta, users alice, bob, carol and dave, and each team's role matrix.
+  Check: one SQL query shows each user's effective permissions per team.
+- [ ] **4. order_db schema + seed**
+  Adds the `orders` table and a few orders per team.
+  Check: each team's orders can be selected.
+
+## B. auth-server basics
+
+- [ ] **5. auth-server skeleton**
+  Adds TypeScript, Express 5, typed config, a pg pool, problem+json errors and `/health`.
+  Check: `curl /health` shows the database is reachable.
+- [ ] **6. Signing key, JWKS and discovery**
+  Generates an RS256 key on first boot.
+  Check: `curl /.well-known/jwks.json` returns the public key.
+- [ ] **7. Login and logout with HttpOnly cookies**
+  Check: `curl -c jar` stores the cookies, and logout clears them.
+- [ ] **8. Cookie authentication, CSRF, Origin and CORS middleware, plus `/v1/me`**
+  Check: `/v1/me` lists effective permissions, and a `POST` without a CSRF token gets 403.
+
+## C. Team governance
+
+- [ ] **9. Team read endpoints: team, members, roles**
+  Check: a non-member gets 404.
+- [ ] **10. Primary-owner actions: change a member's role, change a role's permissions**
+  Check: demo scenarios 18–24.
+
+## D. Integrations
+
+- [ ] **11. Secret helpers**
+  Generates `client_id` and `client_secret`, hashes with SHA-256 and compares in constant time.
+  Check: a small script round-trips a secret.
+- [ ] **12. Create integration**
+  Adds validation, the ALL-teams and permission-ceiling policy, and a single transaction.
+  Check: scenarios 1–5.
+- [ ] **13. List and detail endpoints for integrations**
+  Check: secrets never appear, and outsiders get 404.
+
+## E. OAuth
+
+- [ ] **14. `POST /oauth/token`**
+  Adds client authentication, the `teams` claim, `typ: at+jwt` and a rate limit.
+  Check: scenario 6, plus decoding the token.
+
+## F. order-service
+
+- [ ] **15. order-service skeleton + JWT verification through JWKS**
+  Check: a valid token passes, and a user JWT gets 401.
+- [ ] **16. Team guard, permission guard, and orders endpoints scoped by `team_id`**
+  Check: scenarios 7–10 and 17.
+
+## G. Lifecycle
+
+- [ ] **17. Rotate secret with a grace period**
+  Check: scenarios 11–12, plus the old secret dying when grace is 0.
+- [ ] **18. Revoke integration**
+  Check: scenario 14, and the token endpoint returns `invalid_client`.
+- [ ] **19. Revocation feed + denylist poller in order-service**
+  Check: scenarios 13 and 15, where an existing token gets 401 within 10 seconds.
+
+## H. Demo
+
+- [ ] **20. Demo script covering all 28 scenarios in DESIGN.md §12**
+
+---
+
+## How to run (so far)
+
+```bash
+docker compose up -d
+```
+
+```bash
+docker compose exec postgres psql -U postgres -c '\l'
+```
+
+Reset the database. You need this whenever a file in `db/` changes, because init scripts only run on an empty volume:
+
+```bash
+docker compose down -v && docker compose up -d
+```
