@@ -24,7 +24,26 @@ const EnvSchema = z.object({
     .default('http://localhost:3001'),
   // true in production (HTTPS). false on http://localhost. "true"/"false"/"1"/"0" accepted.
   COOKIE_SECURE: z.stringbool().default(false),
+  // Browser origins allowed to call the management API (CORS + Origin check).
+  // Comma-separated, each exactly scheme://host[:port], e.g. "http://localhost:5173".
+  ALLOWED_ORIGINS: z
+    .string()
+    .default('http://localhost:5173')
+    .transform((s) => s.split(',').map((o) => o.trim()).filter(Boolean))
+    .pipe(
+      z.array(
+        z.string().refine(isOrigin, { message: 'each entry must be an origin like http://host:port (no path, no trailing slash)' }),
+      ),
+    ),
 });
+
+function isOrigin(value: string): boolean {
+  try {
+    return new URL(value).origin === value;
+  } catch {
+    return false;
+  }
+}
 
 const parsed = EnvSchema.safeParse(process.env);
 if (!parsed.success) {
@@ -37,4 +56,5 @@ export const config = Object.freeze({
   databaseUrl: parsed.data.DATABASE_URL,
   issuer: parsed.data.ISSUER,
   cookieSecure: parsed.data.COOKIE_SECURE,
+  allowedOrigins: parsed.data.ALLOWED_ORIGINS,
 });

@@ -9,6 +9,7 @@
 //                possible later: several keys can be published at the same time.
 import {
   calculateJwkThumbprint,
+  createLocalJWKSet,
   exportJWK,
   exportPKCS8,
   generateKeyPair,
@@ -20,6 +21,7 @@ import { pool } from '../db.js';
 const ALG = 'RS256';
 
 type PrivateKey = Awaited<ReturnType<typeof importPKCS8>>;
+type VerificationKeys = ReturnType<typeof createLocalJWKSet>;
 
 export interface SigningKey {
   kid: string;
@@ -28,6 +30,7 @@ export interface SigningKey {
 
 // Loaded once at startup, then kept in memory.
 let active: SigningKey | undefined;
+let verificationKeys: VerificationKeys | undefined;
 
 /**
  * Startup: load the active signing key, creating one first if there is none.
@@ -45,6 +48,12 @@ export async function loadSigningKey(): Promise<{ kid: string; created: boolean 
   // importPKCS8 makes a NON-extractable key: code that gets hold of it can
   // sign with it, but cannot export the private key material.
   active = { kid: row.kid, privateKey: await importPKCS8(row.private_key_pem, ALG) };
+
+  // auth-server verifies its OWN user tokens (step 8) with the same public keys
+  // it publishes, held in memory: no DB query per request. Like any verifier, it
+  // picks the key by the token's kid.
+  verificationKeys = createLocalJWKSet(await getPublicJwks());
+
   return { kid: row.kid, created };
 }
 
@@ -52,6 +61,12 @@ export async function loadSigningKey(): Promise<{ kid: string; created: boolean 
 export function getSigningKey(): SigningKey {
   if (!active) throw new Error('loadSigningKey() has not run yet');
   return active;
+}
+
+/** Public keys to verify tokens auth-server signed itself (user tokens). */
+export function getVerificationKeys(): VerificationKeys {
+  if (!verificationKeys) throw new Error('loadSigningKey() has not run yet');
+  return verificationKeys;
 }
 
 /** Public keys only, as a JWK Set. Includes 'retiring' keys so tokens they signed still verify. */

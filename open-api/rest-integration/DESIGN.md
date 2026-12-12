@@ -699,7 +699,7 @@ open-api/rest-integration/
 │       ├── signing/         signing-keys.ts, jwks.route.ts, discovery.route.ts
 │       ├── middleware/      authenticate-user.ts (reads cookie), csrf.ts, origin-check.ts, error-handler.ts, rate-limit.ts
 │       ├── modules/
-│       │   ├── auth/            login.route.ts
+│       │   ├── auth/            auth.route.ts (login, logout), user-token.ts (sign + verify)
 │       │   ├── me/              me.route.ts
 │       │   ├── teams/           routes.ts, service.ts, repo.ts, policy.ts (primary-owner checks)
 │       │   ├── integrations/    routes.ts, service.ts, repo.ts, policy.ts, schemas.ts

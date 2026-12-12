@@ -1,7 +1,9 @@
 // POST /auth/login   email + password -> session cookies
 // POST /auth/logout  clear the session cookies
 //
-// Step 8 adds the Origin check to both and the CSRF check to logout.
+// Both sit behind CORS + the Origin check (app.ts). Login has no session yet,
+// so the Origin check is its CSRF defence (it blocks "login CSRF": logging the
+// victim into the attacker's account). Logout also needs X-CSRF-Token.
 import { Router } from 'express';
 import { z } from 'zod';
 import { pool } from '../../db.js';
@@ -9,6 +11,8 @@ import { clearSessionCookies, setSessionCookies } from '../../lib/cookies.js';
 import { DUMMY_PASSWORD_HASH, verifyPassword } from '../../lib/passwords.js';
 import { HttpProblem } from '../../lib/problem.js';
 import { parseBody } from '../../lib/validate.js';
+import { authenticateUser } from '../../middleware/authenticate-user.js';
+import { assertCsrfToken } from '../../middleware/csrf.js';
 import { issueUserToken, USER_TOKEN_TTL_SECONDS } from './user-token.js';
 
 export const authRouter = Router();
@@ -55,7 +59,12 @@ authRouter.post('/auth/login', async (req, res) => {
   });
 });
 
-authRouter.post('/auth/logout', (_req, res) => {
+authRouter.post('/auth/logout', authenticateUser({ optional: true }), (req, res) => {
+  // A live session -> require the CSRF token, so another site can't log the
+  // user out. No live session (missing, expired or invalid cookie) -> nothing
+  // to protect: just clear the cookies, so the user can never get stuck.
+  if (req.user) assertCsrfToken(req);
+
   // The JWT is stateless: a copy taken earlier stays valid until exp (<= 15 min).
   // Clearing the cookies ends the session in THIS browser. (DESIGN.md §6.4)
   clearSessionCookies(res);
