@@ -25,9 +25,9 @@ Each step lists what it adds and how to check it.
 
 ## B. auth-server basics
 
-- [ ] **5. auth-server skeleton**
+- [x] **5. auth-server skeleton**
   Adds TypeScript, Express 5, typed config, a pg pool, problem+json errors and `/health`.
-  Check: `curl /health` shows the database is reachable.
+  Check: `/health` returns 200 when the database is up and 503 when it's down. An unknown route returns 404, bad JSON returns 400, a bad config exits on startup, and Ctrl+C shuts down cleanly.
 - [ ] **6. Signing key, JWKS and discovery**
   Generates an RS256 key on first boot.
   Check: `curl /.well-known/jwks.json` returns the public key.
@@ -86,6 +86,22 @@ Each step lists what it adds and how to check it.
 
 ```bash
 docker compose up -d
+```
+
+auth-server, first time only:
+
+```bash
+cd auth-server && npm install && cp .env.example .env
+```
+
+auth-server, every time (restarts on file changes):
+
+```bash
+cd auth-server && npm run dev
+```
+
+```bash
+curl -i localhost:3001/health
 ```
 
 ```bash
