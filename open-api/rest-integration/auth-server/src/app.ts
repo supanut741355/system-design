@@ -6,6 +6,7 @@ import { discoveryRouter } from './signing/discovery.route.js';
 import { jwksRouter } from './signing/jwks.route.js';
 import { errorHandler, notFound } from './middleware/error-handler.js';
 import { requestLog } from './middleware/request-log.js';
+import { authRouter } from './modules/auth/auth.route.js';
 import { healthRouter } from './modules/health/health.route.js';
 
 export function createApp(): Express {
@@ -21,6 +22,7 @@ export function createApp(): Express {
   app.use(healthRouter);
   app.use(jwksRouter);
   app.use(discoveryRouter);
+  app.use(authRouter);
 
   // 4. nothing matched -> 404; then ALL errors -> problem+json. Must be last.
   app.use(notFound);

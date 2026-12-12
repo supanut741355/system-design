@@ -22,6 +22,8 @@ const EnvSchema = z.object({
       message: 'must be a plain URL without a trailing slash, query or fragment',
     })
     .default('http://localhost:3001'),
+  // true in production (HTTPS). false on http://localhost. "true"/"false"/"1"/"0" accepted.
+  COOKIE_SECURE: z.stringbool().default(false),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
@@ -34,4 +36,5 @@ export const config = Object.freeze({
   port: parsed.data.PORT,
   databaseUrl: parsed.data.DATABASE_URL,
   issuer: parsed.data.ISSUER,
+  cookieSecure: parsed.data.COOKIE_SECURE,
 });

@@ -31,8 +31,8 @@ Each step lists what it adds and how to check it.
 - [x] **6. Signing key, JWKS and discovery**
   Generates an RS256 key on first boot and reuses it after restarts.
   Check: the JWKS has public fields only, and a token signed with the stored private key verifies through the JWKS URL. Two instances starting at once share one key.
-- [ ] **7. Login and logout with HttpOnly cookies**
-  Check: `curl -c jar` stores the cookies, and logout clears them.
+- [x] **7. Login and logout with HttpOnly cookies**
+  Check: login sets an HttpOnly `access_token` (the user JWT, `aud=management-api`) and a readable `csrf_token`. A wrong password and an unknown email look the same (401, same body, same timing). Logout clears both cookies.
 - [ ] **8. Cookie authentication, CSRF, Origin and CORS middleware, plus `/v1/me`**
   Check: `/v1/me` lists effective permissions, and a `POST` without a CSRF token gets 403.
 
@@ -110,6 +110,16 @@ curl -s localhost:3001/.well-known/jwks.json | jq
 
 ```bash
 curl -s localhost:3001/.well-known/oauth-authorization-server | jq
+```
+
+Log in. The cookies go into `jar.txt`, and the demo password is in the header of `db/auth/02_seed.sql`:
+
+```bash
+curl -s -c jar.txt -X POST localhost:3001/auth/login -H 'content-type: application/json' -d '{"email":"alice@example.com","password":"<demo password>"}' | jq
+```
+
+```bash
+curl -s -i -b jar.txt -c jar.txt -X POST localhost:3001/auth/logout
 ```
 
 ```bash
