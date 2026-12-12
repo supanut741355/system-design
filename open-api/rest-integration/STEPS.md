@@ -33,8 +33,8 @@ Each step lists what it adds and how to check it.
   Check: the JWKS has public fields only, and a token signed with the stored private key verifies through the JWKS URL. Two instances starting at once share one key.
 - [x] **7. Login and logout with HttpOnly cookies**
   Check: login sets an HttpOnly `access_token` (the user JWT, `aud=management-api`) and a readable `csrf_token`. A wrong password and an unknown email look the same (401, same body, same timing). Logout clears both cookies.
-- [ ] **8. Cookie authentication, CSRF, Origin and CORS middleware, plus `/v1/me`**
-  Check: `/v1/me` lists effective permissions, and a `POST` without a CSRF token gets 403.
+- [x] **8. Cookie authentication, CSRF, Origin and CORS middleware, plus `/v1/me`**
+  Check: `/v1/me` lists effective permissions (they match the seed matrix), and a `POST` without a CSRF token gets 403. The management API reads only the cookie, an unknown `Origin` gets 403, and CORS never allows an origin outside `ALLOWED_ORIGINS`.
 
 ## C. Team governance
 
@@ -118,8 +118,16 @@ Log in. The cookies go into `jar.txt`, and the demo password is in the header of
 curl -s -c jar.txt -X POST localhost:3001/auth/login -H 'content-type: application/json' -d '{"email":"alice@example.com","password":"<demo password>"}' | jq
 ```
 
+Who am I, and what may I do in each team? (`GET` needs only the cookie.)
+
 ```bash
-curl -s -i -b jar.txt -c jar.txt -X POST localhost:3001/auth/logout
+curl -s -b jar.txt localhost:3001/v1/me | jq
+```
+
+Every `POST`/`PUT`/`PATCH`/`DELETE` also needs `X-CSRF-Token`: the `csrf_token` value from the login response, which is also in the jar. Log out:
+
+```bash
+curl -s -i -b jar.txt -c jar.txt -X POST localhost:3001/auth/logout -H "X-CSRF-Token: $(awk '$6=="csrf_token"{print $7}' jar.txt)"
 ```
 
 ```bash
