@@ -696,7 +696,7 @@ open-api/rest-integration/
 │   ├── package.json  tsconfig.json
 │   └── src/
 │       ├── index.ts  config.ts  db.ts
-│       ├── keys/            signing-keys.ts, jwks.route.ts, discovery.route.ts
+│       ├── signing/         signing-keys.ts, jwks.route.ts, discovery.route.ts
 │       ├── middleware/      authenticate-user.ts (reads cookie), csrf.ts, origin-check.ts, error-handler.ts, rate-limit.ts
 │       ├── modules/
 │       │   ├── auth/            login.route.ts

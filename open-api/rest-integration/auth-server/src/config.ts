@@ -14,6 +14,14 @@ try {
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  // Who signs the tokens. Goes into every JWT as "iss"; verifiers check it.
+  // RFC 8414: a URL with no query or fragment. No trailing slash, so it compares exactly.
+  ISSUER: z
+    .url({ protocol: /^https?$/ })
+    .refine((u) => !u.endsWith('/') && !u.includes('?') && !u.includes('#'), {
+      message: 'must be a plain URL without a trailing slash, query or fragment',
+    })
+    .default('http://localhost:3001'),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
@@ -25,4 +33,5 @@ if (!parsed.success) {
 export const config = Object.freeze({
   port: parsed.data.PORT,
   databaseUrl: parsed.data.DATABASE_URL,
+  issuer: parsed.data.ISSUER,
 });

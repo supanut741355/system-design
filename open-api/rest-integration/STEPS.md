@@ -28,9 +28,9 @@ Each step lists what it adds and how to check it.
 - [x] **5. auth-server skeleton**
   Adds TypeScript, Express 5, typed config, a pg pool, problem+json errors and `/health`.
   Check: `/health` returns 200 when the database is up and 503 when it's down. An unknown route returns 404, bad JSON returns 400, a bad config exits on startup, and Ctrl+C shuts down cleanly.
-- [ ] **6. Signing key, JWKS and discovery**
-  Generates an RS256 key on first boot.
-  Check: `curl /.well-known/jwks.json` returns the public key.
+- [x] **6. Signing key, JWKS and discovery**
+  Generates an RS256 key on first boot and reuses it after restarts.
+  Check: the JWKS has public fields only, and a token signed with the stored private key verifies through the JWKS URL. Two instances starting at once share one key.
 - [ ] **7. Login and logout with HttpOnly cookies**
   Check: `curl -c jar` stores the cookies, and logout clears them.
 - [ ] **8. Cookie authentication, CSRF, Origin and CORS middleware, plus `/v1/me`**
@@ -102,6 +102,14 @@ cd auth-server && npm run dev
 
 ```bash
 curl -i localhost:3001/health
+```
+
+```bash
+curl -s localhost:3001/.well-known/jwks.json | jq
+```
+
+```bash
+curl -s localhost:3001/.well-known/oauth-authorization-server | jq
 ```
 
 ```bash
