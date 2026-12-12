@@ -2,6 +2,8 @@
 
 The design is in [DESIGN.md](DESIGN.md). We build it in small steps. After each step we stop, check that it works, and only then move on.
 
+From step 3 on, each step has its own branch (`step-NN-…`) and its own pull request into `main`.
+
 Each step lists what it adds and how to check it.
 
 ---
@@ -14,9 +16,9 @@ Each step lists what it adds and how to check it.
 - [x] **2. auth_db schema**
   Adds `db/auth/01_schema.sql`: tables, keys, and the triggers that keep grants immutable and protect the primary owner.
   Check: `db/checks/auth_schema.sql` tries to break each rule (20 checks) and then rolls back.
-- [ ] **3. auth_db seed data**
-  Adds the permission catalog, roles, teams Alpha and Beta, users alice, bob, carol and dave, and each team's role matrix.
-  Check: one SQL query shows each user's effective permissions per team.
+- [x] **3. auth_db seed data**
+  Adds `db/auth/02_seed.sql`: the permission catalog, roles, teams Alpha and Beta, users alice, bob, carol and dave, and each team's role matrix.
+  Check: `db/checks/auth_seed.sql` shows each member's effective permissions per team.
 - [ ] **4. order_db schema + seed**
   Adds the `orders` table and a few orders per team.
   Check: each team's orders can be selected.
@@ -94,6 +96,12 @@ Reset the database. You need this whenever a file in `db/` changes, because init
 
 ```bash
 docker compose down -v && docker compose up -d --wait
+```
+
+Show each member's effective permissions (read-only):
+
+```bash
+docker compose exec -T postgres psql -U auth_app -d auth_db -f /docker-entrypoint-initdb.d/checks/auth_seed.sql
 ```
 
 Run the auth_db rule checks. They save nothing:
