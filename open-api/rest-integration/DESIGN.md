@@ -274,6 +274,7 @@ erDiagram
         text actor_type "user | integration | system"
         uuid actor_id
         text action
+        text outcome "success | denied"
         uuid integration_id
         uuid[] team_ids
         jsonb metadata

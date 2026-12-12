@@ -11,9 +11,9 @@ Each step lists what it adds and how to check it.
 - [x] **1. Postgres in Docker: one database and one login role per service**
   Adds `docker-compose.yml` and `db/00_init.sh`.
   Check: `auth_db` and `order_db` exist, and `order_app` **cannot** connect to `auth_db`.
-- [ ] **2. auth_db schema**
-  Adds tables, keys, and the triggers that keep grants immutable and protect the primary owner.
-  Check: `\dt` lists every table, and an `UPDATE` on `integration_grants` fails.
+- [x] **2. auth_db schema**
+  Adds `db/auth/01_schema.sql`: tables, keys, and the triggers that keep grants immutable and protect the primary owner.
+  Check: `db/checks/auth_schema.sql` tries to break each rule (20 checks) and then rolls back.
 - [ ] **3. auth_db seed data**
   Adds the permission catalog, roles, teams Alpha and Beta, users alice, bob, carol and dave, and each team's role matrix.
   Check: one SQL query shows each user's effective permissions per team.
@@ -93,5 +93,11 @@ docker compose exec postgres psql -U postgres -c '\l'
 Reset the database. You need this whenever a file in `db/` changes, because init scripts only run on an empty volume:
 
 ```bash
-docker compose down -v && docker compose up -d
+docker compose down -v && docker compose up -d --wait
+```
+
+Run the auth_db rule checks. They save nothing:
+
+```bash
+docker compose exec -T postgres psql -U auth_app -d auth_db -q -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/checks/auth_schema.sql 2>&1 | grep -oE '(PASS|FAIL|ALL).*'
 ```
