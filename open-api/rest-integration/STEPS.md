@@ -40,8 +40,8 @@ Each step lists what it adds and how to check it.
 
 - [x] **9. Team read endpoints: team, members, roles**
   Check: members read the team, its members and its role matrix. A non-member gets 404 with exactly the same body as an unknown or malformed team id.
-- [ ] **10. Primary-owner actions: change a member's role, change a role's permissions**
-  Check: demo scenarios 18–24.
+- [x] **10. Primary-owner actions: change a member's role, change a role's permissions**
+  Check: scenarios 18–20 and 24 are refused (403, 409, 404). For 21–23, the permission changes reach members on their next request, and the primary owner keeps every permission. The integration side of 21–23 is re-checked once integrations exist (steps 12 and 18). Every change and every denied attempt is in `audit_logs`.
 
 ## D. Integrations
 
@@ -128,6 +128,12 @@ A team, its members and its role matrix (Alpha's id; Beta is `be7a0000-0000-4000
 
 ```bash
 curl -s -b jar.txt localhost:3001/v1/teams/a1fa0000-0000-4000-8000-00000000000a/members | jq
+```
+
+As alice (the primary owner of Alpha), give Alpha's admin role `orders:cancel`. A `PUT` replaces the whole set, so send all of it:
+
+```bash
+curl -s -b jar.txt -X PUT localhost:3001/v1/teams/a1fa0000-0000-4000-8000-00000000000a/roles/admin/permissions -H 'content-type: application/json' -H "X-CSRF-Token: $(awk '$6=="csrf_token"{print $7}' jar.txt)" -d '{"permissions":["integrations:create","integrations:read","integrations:rotate","orders:read","orders:write","orders:cancel"]}' | jq
 ```
 
 Every `POST`/`PUT`/`PATCH`/`DELETE` also needs `X-CSRF-Token`: the `csrf_token` value from the login response, which is also in the jar. Log out:
