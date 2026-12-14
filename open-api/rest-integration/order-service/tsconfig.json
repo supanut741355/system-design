@@ -1,0 +1,18 @@
+{
+  // TypeScript 7 changed several defaults, so everything is spelled out here.
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "nodenext",              // real Node ESM: relative imports need the .js extension
+    "moduleResolution": "nodenext",
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"],                 // TS 7 no longer pulls in @types/* automatically
+    "strict": true,
+    "noUncheckedIndexedAccess": true,  // arr[i] / obj[key] may be undefined
+    "verbatimModuleSyntax": true,      // type-only imports must say `import type`
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "sourceMap": true
+  },
+  "include": ["src"]
+}
