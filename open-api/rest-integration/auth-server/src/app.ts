@@ -14,6 +14,7 @@ import { authRouter } from './modules/auth/auth.route.js';
 import { healthRouter } from './modules/health/health.route.js';
 import { integrationsRouter } from './modules/integrations/integrations.route.js';
 import { meRouter } from './modules/me/me.route.js';
+import { oauthRouter } from './modules/oauth/token.route.js';
 import { teamsRouter } from './modules/teams/teams.route.js';
 import { discoveryRouter } from './signing/discovery.route.js';
 import { jwksRouter } from './signing/jwks.route.js';
@@ -43,6 +44,10 @@ export function createApp(): Express {
 
   // 1. before anything else, so even rejected requests are logged
   app.use(requestLog);
+  // 1b. POST /oauth/token: machine-to-machine, form bodies, RFC 6749 errors.
+  //     Mounted BEFORE the JSON parser, so even a broken JSON body there gets
+  //     an OAuth-shaped error instead of a problem+json one.
+  app.use(oauthRouter);
   // 2. parse JSON bodies (bad JSON -> 400 invalid_json via the error handler) and cookies
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());

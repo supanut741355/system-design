@@ -26,6 +26,9 @@ const EnvSchema = z.object({
   COOKIE_SECURE: z.stringbool().default(false),
   // Browser origins allowed to call the management API (CORS + Origin check).
   // Comma-separated, each exactly scheme://host[:port], e.g. "http://localhost:5173".
+  // POST /oauth/token: requests per minute per IP, and successful logins per
+  // minute per client_id (in memory, per process). DESIGN.md §6.2.
+  TOKEN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(10),
   ALLOWED_ORIGINS: z
     .string()
     .default('http://localhost:5173')
@@ -57,4 +60,5 @@ export const config = Object.freeze({
   issuer: parsed.data.ISSUER,
   cookieSecure: parsed.data.COOKIE_SECURE,
   allowedOrigins: parsed.data.ALLOWED_ORIGINS,
+  tokenRateLimitPerMinute: parsed.data.TOKEN_RATE_LIMIT_PER_MINUTE,
 });
