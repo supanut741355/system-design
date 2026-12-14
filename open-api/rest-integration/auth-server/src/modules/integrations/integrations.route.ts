@@ -1,7 +1,11 @@
-// POST /v1/integrations: create an integration (DESIGN.md §4.4, §7.5, §8.1).
-// Mounted under /v1 in app.ts: the caller is logged in and passed the CSRF check.
+// Integration endpoints (DESIGN.md §4.4, §7.1, §7.5, §8.1). Mounted under /v1 in
+// app.ts: the caller is logged in (and POSTs passed the CSRF check).
 //
-// Order (each step stops the request; nothing is written until step 5):
+//   POST /v1/integrations                    create (below)
+//   GET  /v1/teams/:teamId/integrations      list: integrations:read in THAT team
+//   GET  /v1/integrations/:id                detail: integrations:read in ANY granted team
+//
+// POST order (each step stops the request; nothing is written until step 5):
 //   1-2. body shape           400 invalid_request
 //   3.   permissions          400 unknown_permissions / permission_not_grantable
 //   4.   policy (every team)  403 insufficient_team_permission / grant_exceeds_ceiling (+ denied audit)
@@ -17,10 +21,21 @@ import { writeAudit, writeDeniedAudit } from '../../lib/audit.js';
 import { listMemberships } from '../../lib/permissions.js';
 import { HttpProblem } from '../../lib/problem.js';
 import { generateClientId, generateClientSecret, hashSecret, secretHint } from '../../lib/secrets.js';
-import { parseBody } from '../../lib/validate.js';
+import { isUuid, parseBody } from '../../lib/validate.js';
 import { currentUser } from '../../middleware/authenticate-user.js';
-import { findPermissionKinds, insertGrants, insertIntegration, insertSecret } from './integrations.repo.js';
-import { checkCreatePolicy } from './policy.js';
+import { requireTeamPermission } from '../../middleware/require-permission.js';
+import { currentMembership, requireTeamMember } from '../../middleware/require-team-member.js';
+import {
+  findIntegration,
+  findPermissionKinds,
+  insertGrants,
+  insertIntegration,
+  insertSecret,
+  type IntegrationSummaryRow,
+  listSecrets,
+  listTeamIntegrations,
+} from './integrations.repo.js';
+import { checkCreatePolicy, checkReadAccess } from './policy.js';
 import { CreateIntegrationBody } from './schemas.js';
 
 export const integrationsRouter = Router();
@@ -105,4 +120,65 @@ integrationsRouter.post('/integrations', async (req, res) => {
       grants,
       created_at: integration.created_at.toISOString(),
     });
+});
+
+// ---------------------------------------------------------------------------
+// Reads (step 13). Grants list ALL teams an integration reaches, not only the
+// caller's: when Beta shares ERP Sync with Alpha, Beta should see that the same
+// credential also opens Alpha (its blast radius), to decide on rotate/revoke.
+// ---------------------------------------------------------------------------
+
+function toSummary(row: IntegrationSummaryRow) {
+  return {
+    id: row.id,
+    client_id: row.client_id,
+    name: row.name,
+    status: row.status,
+    created_at: row.created_at.toISOString(),
+    created_by: row.created_by, // history only: integrations belong to teams, not people (§4.4)
+    revoked: row.revoked && { ...row.revoked, at: new Date(row.revoked.at).toISOString() },
+    grants: row.grants,
+  };
+}
+
+integrationsRouter.get(
+  '/teams/:teamId/integrations',
+  requireTeamMember, // not a member -> 404
+  requireTeamPermission('integrations:read'), // member without it -> 403
+  async (req, res) => {
+    const rows = await listTeamIntegrations(currentMembership(req).teamId);
+    res.json({ integrations: rows.map(toSummary) });
+  },
+);
+
+integrationsRouter.get('/integrations/:id', async (req, res) => {
+  const user = currentUser(req);
+  const notFound = new HttpProblem(404, 'integration_not_found', 'Integration not found');
+
+  const id = req.params.id;
+  const row = isUuid(id) ? await findIntegration(id.toLowerCase()) : undefined;
+  if (!row) throw notFound;
+
+  // An integration's teams are only known after loading it, so this check
+  // can't be a route middleware like requireTeamMember.
+  const access = checkReadAccess(await listMemberships(user.id), row.grants.map((g) => g.team_id));
+  if (access === 'not_found') throw notFound; // the same 404 as "no such id"
+  if (access === 'forbidden') {
+    throw new HttpProblem(403, 'insufficient_team_permission', 'You need integrations:read in one of its teams', {
+      permission: 'integrations:read',
+    });
+  }
+
+  res.json({
+    ...toSummary(row),
+    // hint + status + dates only; the stored hash never leaves the DB
+    secrets: (await listSecrets(row.id)).map((s) => ({
+      hint: s.hint,
+      status: s.status,
+      created_at: s.created_at.toISOString(),
+      expires_at: s.expires_at?.toISOString() ?? null,
+      revoked_at: s.revoked_at?.toISOString() ?? null,
+      last_used_at: s.last_used_at?.toISOString() ?? null,
+    })),
+  });
 });

@@ -51,8 +51,8 @@ Each step lists what it adds and how to check it.
 - [x] **12. Create integration**
   Adds validation, the ALL-teams and permission-ceiling policy, and a single transaction.
   Check: scenarios 1–5, as unit tests (`policy.test.ts`) and over HTTP. The secret is returned once, and only its hash is stored. A failure partway through the transaction leaves nothing behind.
-- [ ] **13. List and detail endpoints for integrations**
-  Check: secrets never appear, and outsiders get 404.
+- [x] **13. List and detail endpoints for integrations**
+  Check: secrets never appear (no stored hash or `sk_int_` in any response), and outsiders get 404. A member without `integrations:read` gets 403, and `integrations:read` in any one granted team is enough to read an integration.
 
 ## E. OAuth
 
@@ -140,6 +140,16 @@ Create an integration (scenario 1, as alice). The response holds `client_secret`
 
 ```bash
 curl -s -b jar.txt -X POST localhost:3001/v1/integrations -H 'content-type: application/json' -H "X-CSRF-Token: $(awk '$6=="csrf_token"{print $7}' jar.txt)" -d '{"name":"ERP Sync","grants":[{"team_id":"a1fa0000-0000-4000-8000-00000000000a","permissions":["orders:read","orders:write","orders:cancel"]},{"team_id":"be7a0000-0000-4000-8000-00000000000b","permissions":["orders:read"]}]}' | jq
+```
+
+List the integrations that can reach Alpha, then open one (`<id>` from the list). The detail shows secret hints, never secrets:
+
+```bash
+curl -s -b jar.txt localhost:3001/v1/teams/a1fa0000-0000-4000-8000-00000000000a/integrations | jq '.integrations[] | {id, name, grants}'
+```
+
+```bash
+curl -s -b jar.txt localhost:3001/v1/integrations/<id> | jq
 ```
 
 As alice (the primary owner of Alpha), give Alpha's admin role `orders:cancel`. A `PUT` replaces the whole set, so send all of it:

@@ -55,3 +55,89 @@ export async function insertSecret(
     [values.integrationId, values.secretHash, values.secretHint, values.createdBy],
   );
 }
+
+// ---------------------------------------------------------------------------
+// Reads (step 13)
+// ---------------------------------------------------------------------------
+
+export interface GrantView {
+  team_id: string;
+  team_name: string;
+  permissions: string[];
+}
+
+export interface IntegrationSummaryRow extends IntegrationRow {
+  created_by: { id: string; name: string };
+  revoked: { at: string; by: { id: string; name: string }; reason: string | null } | null;
+  grants: GrantView[]; // ALL teams it reaches, not only the caller's (see integrations.route.ts)
+}
+
+// One shape for list and detail. json_agg builds each integration's grants as
+// [{ team_id, team_name, permissions: [...] }], one entry per team.
+const SUMMARY_SELECT = `
+  SELECT i.id, i.client_id, i.name, i.status, i.created_at,
+         json_build_object('id', cu.id, 'name', cu.name) AS created_by,
+         CASE WHEN i.status = 'revoked' THEN json_build_object(
+           'at', i.revoked_at,
+           'by', json_build_object('id', ru.id, 'name', ru.name),
+           'reason', i.revoke_reason)
+         END AS revoked,
+         COALESCE((
+           SELECT json_agg(json_build_object('team_id', g.team_id, 'team_name', t.name, 'permissions', g.permissions)
+                           ORDER BY t.name)
+           FROM (SELECT team_id, array_agg(permission ORDER BY permission) AS permissions
+                 FROM integration_grants
+                 WHERE integration_id = i.id
+                 GROUP BY team_id) g
+           JOIN teams t ON t.id = g.team_id
+         ), '[]') AS grants
+  FROM integrations i
+  JOIN users cu ON cu.id = i.created_by
+  LEFT JOIN users ru ON ru.id = i.revoked_by`;
+
+/** Integrations with a grant on this team, newest first. */
+export async function listTeamIntegrations(teamId: string): Promise<IntegrationSummaryRow[]> {
+  const { rows } = await pool.query<IntegrationSummaryRow>(
+    `${SUMMARY_SELECT}
+     WHERE EXISTS (SELECT 1 FROM integration_grants x WHERE x.integration_id = i.id AND x.team_id = $1)
+     ORDER BY i.created_at DESC`,
+    [teamId],
+  );
+  return rows;
+}
+
+export async function findIntegration(id: string): Promise<IntegrationSummaryRow | undefined> {
+  const { rows } = await pool.query<IntegrationSummaryRow>(`${SUMMARY_SELECT} WHERE i.id = $1`, [id]);
+  return rows[0];
+}
+
+export interface SecretView {
+  hint: string;
+  status: 'current' | 'grace' | 'expired' | 'revoked';
+  created_at: Date;
+  expires_at: Date | null;
+  revoked_at: Date | null;
+  last_used_at: Date | null;
+}
+
+/**
+ * Secret METADATA only. The columns are listed one by one on purpose: never
+ * SELECT * here, so secret_hash can't end up in a response by accident.
+ * Status follows DESIGN.md §5 ("valid" = current or grace).
+ */
+export async function listSecrets(integrationId: string): Promise<SecretView[]> {
+  const { rows } = await pool.query<SecretView>(
+    `SELECT secret_hint AS hint,
+            CASE WHEN revoked_at IS NOT NULL THEN 'revoked'
+                 WHEN expires_at IS NULL     THEN 'current'
+                 WHEN expires_at > now()     THEN 'grace'
+                 ELSE 'expired'
+            END AS status,
+            created_at, expires_at, revoked_at, last_used_at
+     FROM integration_secrets
+     WHERE integration_id = $1
+     ORDER BY created_at DESC`,
+    [integrationId],
+  );
+  return rows;
+}
