@@ -45,9 +45,9 @@ Each step lists what it adds and how to check it.
 
 ## D. Integrations
 
-- [ ] **11. Secret helpers**
+- [x] **11. Secret helpers**
   Generates `client_id` and `client_secret`, hashes with SHA-256 and compares in constant time.
-  Check: a small script round-trips a secret.
+  Check: `npm test` (11 tests) round-trips a secret, checks the formats against the DB constraints, and checks that every base62 char is equally likely.
 - [ ] **12. Create integration**
   Adds validation, the ALL-teams and permission-ceiling policy, and a single transaction.
   Check: scenarios 1–5.
@@ -98,6 +98,12 @@ auth-server, every time (restarts on file changes):
 
 ```bash
 cd auth-server && npm run dev
+```
+
+Unit tests (no server or database needed):
+
+```bash
+cd auth-server && npm test
 ```
 
 ```bash
