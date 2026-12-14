@@ -17,3 +17,11 @@ export function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.infe
   }
   return result.data;
 }
+
+// The canonical 8-4-4-4-12 hex form. Checked BEFORE a value reaches a
+// `uuid` column: Postgres would reject "abc" with an error (-> 500).
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID.test(value);
+}
