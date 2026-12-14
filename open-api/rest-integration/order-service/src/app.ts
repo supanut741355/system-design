@@ -7,6 +7,7 @@ import { authenticateIntegration } from './auth/authenticate.js';
 import { errorHandler, notFound } from './middleware/error-handler.js';
 import { requestLog } from './middleware/request-log.js';
 import { healthRouter } from './routes/health.route.js';
+import { ordersRouter } from './orders/routes.js';
 import { meRouter } from './routes/me.route.js';
 
 // Responses are per-integration: never cache them.
@@ -27,8 +28,8 @@ export function createApp(): Express {
 
   // 3. the data API. Authentication runs BEFORE routing, so a caller without a
   //    valid token gets 401 on every /v1 path and learns nothing about routes.
-  //    (Step 16 adds the team + permission guards and the orders routes here.)
-  app.use('/v1', authenticateIntegration, noStore, meRouter);
+  //    Each orders route then adds teamGuard + requirePermission (orders/routes.ts).
+  app.use('/v1', authenticateIntegration, noStore, meRouter, ordersRouter);
 
   // 4. nothing matched -> 404; then all errors -> problem+json. Must be last.
   app.use(notFound);

@@ -64,8 +64,8 @@ Each step lists what it adds and how to check it.
 
 - [x] **15. order-service skeleton + JWT verification through JWKS**
   Check: a valid token passes, and a user JWT gets 401. Tampered, expired, unsigned (`alg: none`), foreign-key and wrong-issuer tokens also get 401. The JWKS is fetched once and cached. With auth-server down, order-service keeps verifying with the keys it has, and answers 503 only if it never had any.
-- [ ] **16. Team guard, permission guard, and orders endpoints scoped by `team_id`**
-  Check: scenarios 7–10 and 17.
+- [x] **16. Team guard, permission guard, and orders endpoints scoped by `team_id`**
+  Check: scenarios 7–10 and 17. An order id from another team gets the same 404 as a missing one, for reads and for cancel. A body `team_id` is refused (400). Concurrent creates get unique per-team numbers, and concurrent cancels cancel once.
 
 ## G. Lifecycle
 
@@ -186,6 +186,20 @@ TOKEN=$(curl -s -u '<client_id>:<client_secret>' -d grant_type=client_credential
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" localhost:3002/v1/me | jq
+```
+
+Orders, with the same `$TOKEN` (ERP Sync's grants: Alpha read/write/cancel, Beta read). Beta (`be7a0000-0000-4000-8000-00000000000b`) gives 403 for anything but reads:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" localhost:3002/v1/teams/a1fa0000-0000-4000-8000-00000000000a/orders | jq
+```
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"customer_name":"Lotus Tea","total_amount":"12.50"}' localhost:3002/v1/teams/a1fa0000-0000-4000-8000-00000000000a/orders | jq
+```
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" localhost:3002/v1/teams/a1fa0000-0000-4000-8000-00000000000a/orders/<order id>/cancel | jq
 ```
 
 As alice (the primary owner of Alpha), give Alpha's admin role `orders:cancel`. A `PUT` replaces the whole set, so send all of it:

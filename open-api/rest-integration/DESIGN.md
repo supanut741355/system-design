@@ -447,6 +447,11 @@ There is **no `PUT`/`PATCH`/`DELETE`** on integrations. Revoke is a `POST` state
 | POST | `/v1/teams/:teamId/orders` | `orders:write` |
 | POST | `/v1/teams/:teamId/orders/:orderId/cancel` | `orders:cancel` |
 
+- **List**: newest first, with optional `?status=pending|paid|cancelled` and `?limit=1..100` (default 50). No pagination in the POC.
+- **Create**: `{ "customer_name": "…", "total_amount": "12.50" }`. Unknown fields are a 400, so a body `team_id` or `status` is refused rather than ignored. Responses always send `total_amount` as a string (Postgres `numeric`), never a float. `201` + `Location`; the number (`ORD-0004`) comes from the per-team counter.
+- **Cancel**: `pending → cancelled` in one conditional `UPDATE`. Cancelling an already-cancelled order returns 200 unchanged, so a client can retry safely. A paid order gives `409 order_not_cancellable`.
+- An order id that is malformed, missing or in **another team** gets the same `404 order_not_found`.
+
 ### 7.5 Create integration
 
 ```http
@@ -712,11 +717,11 @@ open-api/rest-integration/
 │   ├── package.json  tsconfig.json
 │   └── src/
 │       ├── index.ts  app.ts  config.ts  db.ts
-│       ├── auth/            jwks.ts (cached keys + last-known-good fallback), verify-token.ts, authenticate.ts, revocation-cache.ts, team-guard.ts, require-permission.ts
+│       ├── auth/            jwks.ts (cached keys + last-known-good fallback), verify-token.ts, authenticate.ts, team-guard.ts (teamGuard + requirePermission), revocation-cache.ts
 │       ├── routes/          health.route.ts, me.route.ts
 │       ├── middleware/      request-log.ts, error-handler.ts
 │       ├── lib/             problem.ts
-│       └── orders/          routes.ts, repo.ts
+│       └── orders/          routes.ts, repo.ts (every query has team_id = $1), schemas.ts
 └── demo/
     └── scenarios.http            # or demo.sh with curl, runs §12 in order
 ```
