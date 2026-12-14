@@ -12,6 +12,7 @@ import { originCheck } from './middleware/origin-check.js';
 import { requestLog } from './middleware/request-log.js';
 import { authRouter } from './modules/auth/auth.route.js';
 import { healthRouter } from './modules/health/health.route.js';
+import { integrationsRouter } from './modules/integrations/integrations.route.js';
 import { meRouter } from './modules/me/me.route.js';
 import { teamsRouter } from './modules/teams/teams.route.js';
 import { discoveryRouter } from './signing/discovery.route.js';
@@ -59,7 +60,7 @@ export function createApp(): Express {
   // 5. the management API: logged in (cookie only) + CSRF token on POST/PUT/PATCH/DELETE.
   //    Authentication runs before routing, so a logged-out caller gets 401 for
   //    every /v1 path and learns nothing about which routes exist.
-  app.use('/v1', authenticateUser(), csrfProtection, noStore, meRouter, teamsRouter);
+  app.use('/v1', authenticateUser(), csrfProtection, noStore, meRouter, teamsRouter, integrationsRouter);
 
   // 6. nothing matched -> 404; then ALL errors -> problem+json. Must be last.
   app.use(notFound);

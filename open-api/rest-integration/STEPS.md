@@ -48,9 +48,9 @@ Each step lists what it adds and how to check it.
 - [x] **11. Secret helpers**
   Generates `client_id` and `client_secret`, hashes with SHA-256 and compares in constant time.
   Check: `npm test` (11 tests) round-trips a secret, checks the formats against the DB constraints, and checks that every base62 char is equally likely.
-- [ ] **12. Create integration**
+- [x] **12. Create integration**
   Adds validation, the ALL-teams and permission-ceiling policy, and a single transaction.
-  Check: scenarios 1–5.
+  Check: scenarios 1–5, as unit tests (`policy.test.ts`) and over HTTP. The secret is returned once, and only its hash is stored. A failure partway through the transaction leaves nothing behind.
 - [ ] **13. List and detail endpoints for integrations**
   Check: secrets never appear, and outsiders get 404.
 
@@ -134,6 +134,12 @@ A team, its members and its role matrix (Alpha's id; Beta is `be7a0000-0000-4000
 
 ```bash
 curl -s -b jar.txt localhost:3001/v1/teams/a1fa0000-0000-4000-8000-00000000000a/members | jq
+```
+
+Create an integration (scenario 1, as alice). The response holds `client_secret`: **save it now**, because only its hash is stored:
+
+```bash
+curl -s -b jar.txt -X POST localhost:3001/v1/integrations -H 'content-type: application/json' -H "X-CSRF-Token: $(awk '$6=="csrf_token"{print $7}' jar.txt)" -d '{"name":"ERP Sync","grants":[{"team_id":"a1fa0000-0000-4000-8000-00000000000a","permissions":["orders:read","orders:write","orders:cancel"]},{"team_id":"be7a0000-0000-4000-8000-00000000000b","permissions":["orders:read"]}]}' | jq
 ```
 
 As alice (the primary owner of Alpha), give Alpha's admin role `orders:cancel`. A `PUT` replaces the whole set, so send all of it:
