@@ -38,3 +38,25 @@ export function checkCreatePolicy(memberships: Membership[], grants: GrantInput[
   }
   return undefined;
 }
+
+// ---------------------------------------------------------------------------
+// Who may READ one integration (GET /v1/integrations/:id), DESIGN.md §4.4:
+// integrations:read in ANY team the integration has a grant on.
+//
+//   member of no granted team            -> 'not_found'  (404: outsiders can't
+//                                            even learn that it exists)
+//   member of a granted team, but without
+//   integrations:read in any of them      -> 'forbidden'  (403)
+//   integrations:read in at least one     -> 'allowed'
+//
+// ANY, not ALL: each team may see who has access to ITS data, even when the
+// integration also reaches teams the caller is not in.
+// ---------------------------------------------------------------------------
+export type ReadAccess = 'allowed' | 'forbidden' | 'not_found';
+
+export function checkReadAccess(memberships: Membership[], grantedTeamIds: string[]): ReadAccess {
+  const granted = new Set(grantedTeamIds);
+  const shared = memberships.filter((m) => granted.has(m.teamId));
+  if (shared.length === 0) return 'not_found';
+  return shared.some((m) => m.permissions.includes('integrations:read')) ? 'allowed' : 'forbidden';
+}

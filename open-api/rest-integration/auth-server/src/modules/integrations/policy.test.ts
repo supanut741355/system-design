@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Membership } from '../../lib/permissions.js';
-import { checkCreatePolicy } from './policy.js';
+import { checkCreatePolicy, checkReadAccess } from './policy.js';
 
 const ALPHA = 'a1fa0000-0000-4000-8000-00000000000a';
 const BETA = 'be7a0000-0000-4000-8000-00000000000b';
@@ -72,5 +72,32 @@ describe('checkCreatePolicy (seed memberships)', () => {
       { team_id: BETA, permissions: ['orders:read'] },
     ];
     assert.deepEqual(checkCreatePolicy(bob, grants), { code: 'grant_exceeds_ceiling', teamId: ALPHA, permission: 'orders:cancel' });
+  });
+});
+
+describe('checkReadAccess: integrations:read in ANY granted team', () => {
+  const carol = [m(BETA, 'owner', ALL, true)];
+  const noRead = (ms: Membership[], teamId: string) =>
+    ms.map((x) => (x.teamId === teamId ? { ...x, permissions: x.permissions.filter((p) => p !== 'integrations:read') } : x));
+
+  test('ERP Sync (Alpha + Beta): alice, bob and carol can all read it', () => {
+    for (const who of [alice, bob, carol]) assert.equal(checkReadAccess(who, [ALPHA, BETA]), 'allowed');
+  });
+
+  test('POS Alpha (Alpha only): carol is in no granted team -> not_found (404)', () => {
+    assert.equal(checkReadAccess(carol, [ALPHA]), 'not_found');
+  });
+
+  test('a member of the granted team without integrations:read -> forbidden (403)', () => {
+    assert.equal(checkReadAccess(noRead(bob, ALPHA), [ALPHA]), 'forbidden');
+  });
+
+  test('ANY: losing read in Beta does not matter while alice still has it in Alpha', () => {
+    assert.equal(checkReadAccess(noRead(alice, BETA), [ALPHA, BETA]), 'allowed');
+    assert.equal(checkReadAccess(noRead(alice, BETA), [BETA]), 'forbidden');
+  });
+
+  test('no memberships at all -> not_found', () => {
+    assert.equal(checkReadAccess([], [ALPHA]), 'not_found');
   });
 });
