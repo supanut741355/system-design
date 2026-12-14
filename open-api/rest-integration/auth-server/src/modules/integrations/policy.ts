@@ -1,0 +1,40 @@
+// Who may create an integration with these grants (DESIGN.md §4.4).
+//
+//   for EVERY team in grants:
+//     1. the caller holds integrations:create in that team     else 403 insufficient_team_permission
+//     2. the caller holds EACH granted permission in that team  else 403 grant_exceeds_ceiling
+//
+// "Giving access needs ALL teams": without rule 1 for every team, an admin of
+// Alpha could hand an integration access to Beta. Without rule 2 (the
+// ceiling), anyone could create an integration more powerful than themselves.
+//
+// A pure function (no DB, no Express), so the rules are unit-tested on their
+// own in policy.test.ts. The first failure is returned, in request order.
+import type { Membership } from '../../lib/permissions.js';
+import type { GrantInput } from './schemas.js';
+
+export interface PolicyDenial {
+  code: 'insufficient_team_permission' | 'grant_exceeds_ceiling';
+  teamId: string;
+  permission: string;
+}
+
+export function checkCreatePolicy(memberships: Membership[], grants: GrantInput[]): PolicyDenial | undefined {
+  const byTeam = new Map(memberships.map((m) => [m.teamId, m]));
+
+  for (const grant of grants) {
+    // Not a member, or no such team: the caller holds nothing there. Both get
+    // the same answer, so the response doesn't reveal whether the team exists.
+    const held = new Set(byTeam.get(grant.team_id)?.permissions ?? []);
+
+    if (!held.has('integrations:create')) {
+      return { code: 'insufficient_team_permission', teamId: grant.team_id, permission: 'integrations:create' };
+    }
+    for (const permission of grant.permissions) {
+      if (!held.has(permission)) {
+        return { code: 'grant_exceeds_ceiling', teamId: grant.team_id, permission };
+      }
+    }
+  }
+  return undefined;
+}

@@ -702,7 +702,7 @@ open-api/rest-integration/
 │       │   ├── auth/            auth.route.ts (login, logout), user-token.ts (sign + verify)
 │       │   ├── me/              me.route.ts
 │       │   ├── teams/           teams.route.ts, teams.repo.ts, policy.ts (primary-owner checks)
-│       │   ├── integrations/    routes.ts, service.ts, repo.ts, policy.ts, schemas.ts
+│       │   ├── integrations/    integrations.route.ts, integrations.repo.ts, policy.ts (+ policy.test.ts), schemas.ts
 │       │   ├── oauth/           token.route.ts, client-auth.ts
 │       │   └── internal/        revocations.route.ts
 │       └── lib/             secrets.ts (generate/hash/compare), audit.ts, permissions.ts (effective permissions), cookies.ts (names + attributes)
