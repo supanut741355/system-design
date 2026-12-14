@@ -57,6 +57,63 @@ export async function insertSecret(
 }
 
 // ---------------------------------------------------------------------------
+// Rotate (step 17). All inside the caller's transaction.
+// ---------------------------------------------------------------------------
+
+/**
+ * Locks the integration row until the transaction ends. A concurrent rotate
+ * (or, from step 18, revoke) of the SAME integration waits here, so two rotations
+ * can't both turn "current" into "grace" and insert two current secrets.
+ */
+export async function lockIntegration(client: pg.PoolClient, id: string): Promise<{ status: 'active' | 'revoked' } | undefined> {
+  const { rows } = await client.query<{ status: 'active' | 'revoked' }>(
+    'SELECT status FROM integrations WHERE id = $1 FOR UPDATE',
+    [id],
+  );
+  return rows[0];
+}
+
+export interface RotatedOut {
+  previous: { hint: string; expires_at: Date } | undefined; // the old current secret
+  expiredGraceHints: string[]; // secrets that were already in grace: they die now
+}
+
+/**
+ * Moves the existing secrets along (DESIGN.md §5 state diagram):
+ *   in grace -> expired now          (so at most 2 are ever valid)
+ *   current  -> grace until now + grace_period   (grace 0: expired now)
+ * now() is the transaction's start time, the same in both statements.
+ */
+export async function rotateOutSecrets(client: pg.PoolClient, integrationId: string, graceSeconds: number): Promise<RotatedOut> {
+  const grace = await client.query<{ secret_hint: string }>(
+    `UPDATE integration_secrets SET expires_at = now()
+     WHERE integration_id = $1 AND revoked_at IS NULL AND expires_at > now()
+     RETURNING secret_hint`,
+    [integrationId],
+  );
+  const current = await client.query<{ secret_hint: string; expires_at: Date }>(
+    `UPDATE integration_secrets SET expires_at = now() + make_interval(secs => $2)
+     WHERE integration_id = $1 AND revoked_at IS NULL AND expires_at IS NULL
+     RETURNING secret_hint, expires_at`,
+    [integrationId, graceSeconds],
+  );
+  const prev = current.rows[0];
+  return {
+    previous: prev && { hint: prev.secret_hint, expires_at: prev.expires_at },
+    expiredGraceHints: grace.rows.map((r) => r.secret_hint),
+  };
+}
+
+/** Access tokens issued at or before this moment are no longer accepted (§8.4). */
+export async function setTokensValidAfter(client: pg.PoolClient, integrationId: string): Promise<Date> {
+  const { rows } = await client.query<{ tokens_valid_after: Date }>(
+    'UPDATE integrations SET tokens_valid_after = now() WHERE id = $1 RETURNING tokens_valid_after',
+    [integrationId],
+  );
+  return rows[0]!.tokens_valid_after;
+}
+
+// ---------------------------------------------------------------------------
 // Reads (step 13)
 // ---------------------------------------------------------------------------
 
