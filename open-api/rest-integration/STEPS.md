@@ -62,8 +62,8 @@ Each step lists what it adds and how to check it.
 
 ## F. order-service
 
-- [ ] **15. order-service skeleton + JWT verification through JWKS**
-  Check: a valid token passes, and a user JWT gets 401.
+- [x] **15. order-service skeleton + JWT verification through JWKS**
+  Check: a valid token passes, and a user JWT gets 401. Tampered, expired, unsigned (`alg: none`), foreign-key and wrong-issuer tokens also get 401. The JWKS is fetched once and cached. With auth-server down, order-service keeps verifying with the keys it has, and answers 503 only if it never had any.
 - [ ] **16. Team guard, permission guard, and orders endpoints scoped by `team_id`**
   Check: scenarios 7–10 and 17.
 
@@ -100,10 +100,24 @@ auth-server, every time (restarts on file changes):
 cd auth-server && npm run dev
 ```
 
+order-service (a second terminal; same first-time setup in `order-service/`):
+
+```bash
+cd order-service && npm install && cp .env.example .env
+```
+
+```bash
+cd order-service && npm run dev
+```
+
 Unit tests (no server or database needed):
 
 ```bash
 cd auth-server && npm test
+```
+
+```bash
+cd order-service && npm test
 ```
 
 ```bash
@@ -162,6 +176,16 @@ Look inside it: the payload has `aud: order-service` and the `teams` map. Add `-
 
 ```bash
 curl -s -u '<client_id>:<client_secret>' -d grant_type=client_credentials localhost:3001/oauth/token | jq -r .access_token | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null; echo
+```
+
+Use the token on order-service. `/v1/me` shows what order-service read from it. A user JWT, or no token at all, gets 401 there:
+
+```bash
+TOKEN=$(curl -s -u '<client_id>:<client_secret>' -d grant_type=client_credentials localhost:3001/oauth/token | jq -r .access_token)
+```
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" localhost:3002/v1/me | jq
 ```
 
 As alice (the primary owner of Alpha), give Alpha's admin role `orders:cancel`. A `PUT` replaces the whole set, so send all of it:

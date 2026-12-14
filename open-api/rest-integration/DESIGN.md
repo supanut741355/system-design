@@ -395,7 +395,8 @@ Production hardening: rename the cookie to `__Host-access_token`. With the `__Ho
 ### 6.5 Signing keys, JWKS, discovery
 - RS256 with a `kid`. On first boot, auth-server generates one key pair into `signing_keys`.
 - `/.well-known/jwks.json` publishes every key whose status is `active` or `retiring`. Key rotation therefore becomes: publish the new key → wait for caches to refresh → sign with the new key → keep the old key until `max token TTL` has passed → remove it. (Stretch goal.)
-- order-service uses `jose.createRemoteJWKSet`, which caches keys and refetches when it sees an unknown `kid`.
+- order-service uses `jose.createRemoteJWKSet`, which caches keys and refetches when it sees an unknown `kid` (at most once per 30 s cooldown).
+- If a refetch fails because auth-server is down, order-service keeps verifying with the **last keys it fetched** and logs a warning. It answers `503 jwks_unavailable` (with `Retry-After`) only when it has never fetched any keys. This is the same choice as the revocation feed in §8.4. `/health` doesn't depend on auth-server.
 - `/.well-known/oauth-authorization-server` (RFC 8414) publishes `issuer`, `token_endpoint`, `jwks_uri`, `grant_types_supported: ["client_credentials"]` and `token_endpoint_auth_methods_supported`.
 
 ---
@@ -440,6 +441,7 @@ There is **no `PUT`/`PATCH`/`DELETE`** on integrations. Revoke is a `POST` state
 ### 7.4 order-service (Bearer integration token)
 | Method | Path | Required permission on `:teamId` |
 | --- | --- | --- |
+| GET  | `/v1/me` | Any valid token. Returns what order-service read from it: integration id, client_id, `teams`, and the token's id and expiry. A debugging aid for partner developers. |
 | GET  | `/v1/teams/:teamId/orders` | `orders:read` |
 | GET  | `/v1/teams/:teamId/orders/:orderId` | `orders:read` |
 | POST | `/v1/teams/:teamId/orders` | `orders:write` |
@@ -709,8 +711,11 @@ open-api/rest-integration/
 ├── order-service/                # :3002
 │   ├── package.json  tsconfig.json
 │   └── src/
-│       ├── index.ts  config.ts  db.ts
-│       ├── auth/            verify-token.ts, revocation-cache.ts, team-guard.ts, require-permission.ts
+│       ├── index.ts  app.ts  config.ts  db.ts
+│       ├── auth/            jwks.ts (cached keys + last-known-good fallback), verify-token.ts, authenticate.ts, revocation-cache.ts, team-guard.ts, require-permission.ts
+│       ├── routes/          health.route.ts, me.route.ts
+│       ├── middleware/      request-log.ts, error-handler.ts
+│       ├── lib/             problem.ts
 │       └── orders/          routes.ts, repo.ts
 └── demo/
     └── scenarios.http            # or demo.sh with curl, runs §12 in order
