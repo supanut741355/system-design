@@ -5,6 +5,7 @@ export interface ActiveClient {
   integrationId: string;
   clientId: string;
   secrets: { id: string; secretHash: string }[]; // VALID secrets only: current + in grace (0-2)
+  tokensValidAfter: Date | null; // set by rotate with grace 0 (and revoke)
 }
 
 /**
@@ -13,8 +14,8 @@ export interface ActiveClient {
  * A revoked integration is simply "not found": the caller can't tell the difference.
  */
 export async function findActiveClient(clientId: string): Promise<ActiveClient | undefined> {
-  const { rows } = await pool.query<{ id: string; client_id: string; secrets: ActiveClient['secrets'] }>(
-    `SELECT i.id, i.client_id,
+  const { rows } = await pool.query<{ id: string; client_id: string; tokens_valid_after: Date | null; secrets: ActiveClient['secrets'] }>(
+    `SELECT i.id, i.client_id, i.tokens_valid_after,
             COALESCE(json_agg(json_build_object('id', s.id, 'secretHash', s.secret_hash))
                      FILTER (WHERE s.id IS NOT NULL), '[]') AS secrets
      FROM integrations i
@@ -27,7 +28,7 @@ export async function findActiveClient(clientId: string): Promise<ActiveClient |
     [clientId],
   );
   const row = rows[0];
-  return row && { integrationId: row.id, clientId: row.client_id, secrets: row.secrets };
+  return row && { integrationId: row.id, clientId: row.client_id, secrets: row.secrets, tokensValidAfter: row.tokens_valid_after };
 }
 
 /** { teamId: [permissions] } straight from integration_grants, the only source of truth. */

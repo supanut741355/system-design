@@ -69,8 +69,8 @@ Each step lists what it adds and how to check it.
 
 ## G. Lifecycle
 
-- [ ] **17. Rotate secret with a grace period**
-  Check: scenarios 11–12, plus the old secret dying when grace is 0.
+- [x] **17. Rotate secret with a grace period**
+  Check: scenarios 11–12, plus the old secret dying when grace is 0. Rotating again during a grace period kills the older secret, so at most 2 are ever valid, even with 10 rotations at once (`FOR UPDATE`). A token issued right after a grace-0 rotation still has `iat` after `tokens_valid_after`.
 - [ ] **18. Revoke integration**
   Check: scenario 14, and the token endpoint returns `invalid_client`.
 - [ ] **19. Revocation feed + denylist poller in order-service**
@@ -200,6 +200,12 @@ curl -s -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d
 
 ```bash
 curl -s -X POST -H "Authorization: Bearer $TOKEN" localhost:3002/v1/teams/a1fa0000-0000-4000-8000-00000000000a/orders/<order id>/cancel | jq
+```
+
+Rotate a secret (`<id>` of the integration). The response holds the new `client_secret` once. The old secret keeps working for `grace_period_seconds` (default 3600; `0` kills it, and every token already issued, at once):
+
+```bash
+curl -s -b jar.txt -X POST localhost:3001/v1/integrations/<id>/rotate-secret -H 'content-type: application/json' -H "X-CSRF-Token: $(awk '$6=="csrf_token"{print $7}' jar.txt)" -d '{"grace_period_seconds":3600}' | jq
 ```
 
 As alice (the primary owner of Alpha), give Alpha's admin role `orders:cancel`. A `PUT` replaces the whole set, so send all of it:

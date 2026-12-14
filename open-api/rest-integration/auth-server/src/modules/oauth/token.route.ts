@@ -92,6 +92,7 @@ oauthRouter.post(
       integrationId: client.integrationId,
       clientId: client.clientId,
       teams,
+      tokensValidAfter: client.tokensValidAfter,
     });
     // No refresh_token (RFC 6749 §4.4.3): the client just asks again.
     res.json({ access_token: token, token_type: 'Bearer', expires_in: expiresIn });

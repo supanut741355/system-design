@@ -33,3 +33,10 @@ export const CreateIntegrationBody = z.object({
 
 export type CreateIntegrationInput = z.infer<typeof CreateIntegrationBody>;
 export type GrantInput = CreateIntegrationInput['grants'][number];
+
+// POST /v1/integrations/:id/rotate-secret (DESIGN.md §7.1, D5)
+//   grace_period_seconds: how long the OLD secret keeps working. Default 1 h, max 24 h.
+//   0 = compromise mode: the old secret dies now, and so do tokens already issued.
+export const RotateSecretBody = z.object({
+  grace_period_seconds: z.number().int().min(0).max(86_400).default(3_600),
+});

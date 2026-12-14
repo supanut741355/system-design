@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { createRateLimiter } from '../../lib/rate-limit.js';
 import { parseBasicAuth } from './client-auth.js';
-import { buildTeamsClaim } from './integration-token.js';
+import { buildTeamsClaim, issuedAtFor } from './integration-token.js';
 import { OAuthError } from './oauth-error.js';
 
 const ALPHA = 'a1fa0000-0000-4000-8000-00000000000a';
@@ -84,5 +84,28 @@ describe('createRateLimiter (fixed window)', () => {
     assert.equal(rl.peek('a').allowed, true);
     assert.equal(rl.hit('a').allowed, true);
     assert.equal(rl.peek('a').allowed, false);
+  });
+});
+
+describe('issuedAtFor (iat after a rotation with grace 0)', () => {
+  const at = (iso: string) => new Date(iso).getTime();
+
+  test('no tokens_valid_after -> now, in whole seconds', () => {
+    assert.equal(issuedAtFor(at('2026-12-14T10:00:00.800Z'), null), at('2026-12-14T10:00:00Z') / 1000);
+  });
+
+  test('rotated in an earlier second -> now', () => {
+    assert.equal(issuedAtFor(at('2026-12-14T10:00:05.100Z'), new Date('2026-12-14T10:00:00.300Z')), at('2026-12-14T10:00:05Z') / 1000);
+  });
+
+  test('rotated earlier in the SAME second -> the next second, so iat > tokens_valid_after', () => {
+    const tva = new Date('2026-12-14T10:00:00.300Z');
+    const iat = issuedAtFor(at('2026-12-14T10:00:00.800Z'), tva);
+    assert.equal(iat, at('2026-12-14T10:00:01Z') / 1000);
+    assert.ok(iat * 1000 > tva.getTime());
+  });
+
+  test('rotated exactly on a whole second -> the next second', () => {
+    assert.equal(issuedAtFor(at('2026-12-14T10:00:00.000Z'), new Date('2026-12-14T10:00:00.000Z')), at('2026-12-14T10:00:01Z') / 1000);
   });
 });

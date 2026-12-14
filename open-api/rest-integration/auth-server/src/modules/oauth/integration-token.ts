@@ -51,9 +51,30 @@ export function buildTeamsClaim(grants: TeamsClaim, scope?: string): TeamsClaim 
   return teams;
 }
 
-export async function issueIntegrationToken(input: { integrationId: string; clientId: string; teams: TeamsClaim }) {
+/**
+ * iat for a new token, in whole seconds, STRICTLY after tokens_valid_after.
+ *
+ * order-service rejects tokens with iat <= tokens_valid_after (§8.4). iat has
+ * 1-second resolution, tokens_valid_after has microseconds: after a rotation
+ * with grace 0 at 10:00:00.300, a token issued at 10:00:00.800 would get
+ * iat = 10:00:00, look "older" than the rotation, and be refused for its whole
+ * life. So such a token gets iat = 10:00:01 instead (at most 1 s ahead).
+ * Tokens from BEFORE the rotation keep their real iat and stay refused.
+ */
+export function issuedAtFor(nowMs: number, tokensValidAfter: Date | null): number {
+  const now = Math.floor(nowMs / 1000);
+  if (!tokensValidAfter) return now;
+  return Math.max(now, Math.floor(tokensValidAfter.getTime() / 1000) + 1);
+}
+
+export async function issueIntegrationToken(input: {
+  integrationId: string;
+  clientId: string;
+  teams: TeamsClaim;
+  tokensValidAfter: Date | null;
+}) {
   const { kid, privateKey } = getSigningKey();
-  const now = Math.floor(Date.now() / 1000);
+  const now = issuedAtFor(Date.now(), input.tokensValidAfter);
 
   const token = await new SignJWT({ client_id: input.clientId, teams: input.teams })
     .setProtectedHeader({ alg: 'RS256', kid, typ: 'at+jwt' })

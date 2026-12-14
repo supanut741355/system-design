@@ -588,9 +588,23 @@ sequenceDiagram
     A-->>U: 200 new client_secret (shown once) + old_secret_expires_at
 ```
 
+```jsonc
+// 200, Cache-Control: no-store
+{
+  "id": "6f1c…", "client_id": "int_3kT9…",
+  "client_secret": "sk_int_Nw…",                                // the NEW secret, shown once
+  "grace_period_seconds": 3600,
+  "previous_secret": { "hint": "oLl0", "expires_at": "…" },     // when the old one stops working
+  "tokens_valid_after": null                                    // set only when grace = 0
+}
+```
+
 - With grace > 0, the partner deploys the new secret while the old one still works, then watches `last_used_at` on the old secret.
 - With grace = 0, the old secret stops working immediately, **and** tokens already minted with it are rejected.
-- `FOR UPDATE` serializes concurrent rotate and revoke calls on the same integration.
+- Rotating again while a secret is still in grace expires that secret at once, so there are never more than 2 valid secrets.
+- `FOR UPDATE` serializes concurrent rotate and revoke calls on the same integration. Without it, 10 concurrent rotations left 9 valid secrets and one 500 from the one-current unique index.
+- 403 names the first granted team where the caller lacks `integrations:rotate` (a denied audit row is written). Someone in none of its teams gets the detail endpoint's 404. A revoked integration gives `409 integration_revoked`.
+- **`iat` vs `tokens_valid_after`.** `iat` has 1-second resolution, but `tokens_valid_after` has microseconds. A token issued in the same second as a grace-0 rotation would otherwise look older than the rotation and be refused. So `/oauth/token` gives it `iat = floor(tokens_valid_after) + 1 s` (at most 1 s ahead of the clock). Tokens from before the rotation keep their real `iat` and stay refused.
 
 ### 8.4 Revoke & propagation
 
