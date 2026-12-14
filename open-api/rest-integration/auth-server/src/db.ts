@@ -15,3 +15,24 @@ export const pool = new pg.Pool({
 pool.on('error', (err) => {
   console.error('[db] idle connection error:', err.message);
 });
+
+/**
+ * Runs `work` inside ONE transaction on ONE connection:
+ *   BEGIN -> work(client) -> COMMIT, or ROLLBACK if anything throws.
+ * Every query that must succeed or fail together goes through `client`
+ * (never `pool`, which could pick a different connection, outside the transaction).
+ */
+export async function withTransaction<T>(work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {}); // keep the original error
+    throw err;
+  } finally {
+    client.release();
+  }
+}
