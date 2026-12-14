@@ -697,15 +697,15 @@ open-api/rest-integration/
 │   └── src/
 │       ├── index.ts  config.ts  db.ts
 │       ├── signing/         signing-keys.ts, jwks.route.ts, discovery.route.ts
-│       ├── middleware/      authenticate-user.ts (reads cookie), csrf.ts, origin-check.ts, require-team-member.ts (non-member → 404), require-permission.ts (member without it → 403), error-handler.ts, rate-limit.ts
+│       ├── middleware/      authenticate-user.ts (reads cookie), csrf.ts, origin-check.ts, require-team-member.ts (non-member → 404), require-permission.ts (member without it → 403), error-handler.ts
 │       ├── modules/
 │       │   ├── auth/            auth.route.ts (login, logout), user-token.ts (sign + verify)
 │       │   ├── me/              me.route.ts
 │       │   ├── teams/           teams.route.ts, teams.repo.ts, policy.ts (primary-owner checks)
 │       │   ├── integrations/    integrations.route.ts, integrations.repo.ts, policy.ts (+ policy.test.ts), schemas.ts
-│       │   ├── oauth/           token.route.ts, client-auth.ts
+│       │   ├── oauth/           token.route.ts, client-auth.ts, integration-token.ts (teams claim + sign), oauth.repo.ts, oauth-error.ts (+ oauth.test.ts)
 │       │   └── internal/        revocations.route.ts
-│       └── lib/             secrets.ts (generate/hash/compare), audit.ts, permissions.ts (effective permissions), cookies.ts (names + attributes)
+│       └── lib/             secrets.ts (generate/hash/compare), audit.ts, permissions.ts (effective permissions), cookies.ts (names + attributes), rate-limit.ts (in-memory fixed window)
 ├── order-service/                # :3002
 │   ├── package.json  tsconfig.json
 │   └── src/

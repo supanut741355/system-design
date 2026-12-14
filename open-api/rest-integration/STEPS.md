@@ -56,9 +56,9 @@ Each step lists what it adds and how to check it.
 
 ## E. OAuth
 
-- [ ] **14. `POST /oauth/token`**
+- [x] **14. `POST /oauth/token`**
   Adds client authentication, the `teams` claim, `typ: at+jwt` and a rate limit.
-  Check: scenario 6, plus decoding the token.
+  Check: scenario 6, plus decoding the token. A wrong secret, an unknown or malformed client_id, an expired secret and a revoked integration all get the same `401 invalid_client`. The token verifies through the JWKS only with `aud=order-service`, and is refused by the management API.
 
 ## F. order-service
 
@@ -150,6 +150,18 @@ curl -s -b jar.txt localhost:3001/v1/teams/a1fa0000-0000-4000-8000-00000000000a/
 
 ```bash
 curl -s -b jar.txt localhost:3001/v1/integrations/<id> | jq
+```
+
+The integration trades its `client_id` and `client_secret` (from the create response) for a 5-minute access token. No cookie is involved: this is machine to machine.
+
+```bash
+curl -s -u '<client_id>:<client_secret>' -d grant_type=client_credentials localhost:3001/oauth/token | jq
+```
+
+Look inside it: the payload has `aud: order-service` and the `teams` map. Add `-d scope=orders:read` to the request above for a down-scoped token.
+
+```bash
+curl -s -u '<client_id>:<client_secret>' -d grant_type=client_credentials localhost:3001/oauth/token | jq -r .access_token | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null; echo
 ```
 
 As alice (the primary owner of Alpha), give Alpha's admin role `orders:cancel`. A `PUT` replaces the whole set, so send all of it:
