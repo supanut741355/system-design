@@ -42,16 +42,27 @@ const MEMBERSHIPS_SQL = `
   FROM team_members m
   JOIN teams t ON t.id = m.team_id
   WHERE m.user_id = $1
+    AND ($2::uuid IS NULL OR m.team_id = $2::uuid)   -- NULL = every team
   ORDER BY t.name`;
 
 /** Every team the user is a member of, with their effective permissions there. */
 export async function listMemberships(userId: string): Promise<Membership[]> {
-  const { rows } = await pool.query<MembershipRow>(MEMBERSHIPS_SQL, [userId]);
-  return rows.map((r) => ({
+  const { rows } = await pool.query<MembershipRow>(MEMBERSHIPS_SQL, [userId, null]);
+  return rows.map(toMembership);
+}
+
+/** The user's membership in ONE team, or undefined when they are not a member. */
+export async function getMembership(userId: string, teamId: string): Promise<Membership | undefined> {
+  const { rows } = await pool.query<MembershipRow>(MEMBERSHIPS_SQL, [userId, teamId]);
+  return rows[0] && toMembership(rows[0]);
+}
+
+function toMembership(r: MembershipRow): Membership {
+  return {
     teamId: r.team_id,
     teamName: r.team_name,
     role: r.role,
     isPrimaryOwner: r.is_primary_owner,
     permissions: r.permissions,
-  }));
+  };
 }

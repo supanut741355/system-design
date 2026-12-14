@@ -38,8 +38,8 @@ Each step lists what it adds and how to check it.
 
 ## C. Team governance
 
-- [ ] **9. Team read endpoints: team, members, roles**
-  Check: a non-member gets 404.
+- [x] **9. Team read endpoints: team, members, roles**
+  Check: members read the team, its members and its role matrix. A non-member gets 404 with exactly the same body as an unknown or malformed team id.
 - [ ] **10. Primary-owner actions: change a member's role, change a role's permissions**
   Check: demo scenarios 18–24.
 
@@ -122,6 +122,12 @@ Who am I, and what may I do in each team? (`GET` needs only the cookie.)
 
 ```bash
 curl -s -b jar.txt localhost:3001/v1/me | jq
+```
+
+A team, its members and its role matrix (Alpha's id; Beta is `be7a0000-0000-4000-8000-00000000000b`):
+
+```bash
+curl -s -b jar.txt localhost:3001/v1/teams/a1fa0000-0000-4000-8000-00000000000a/members | jq
 ```
 
 Every `POST`/`PUT`/`PATCH`/`DELETE` also needs `X-CSRF-Token`: the `csrf_token` value from the login response, which is also in the jar. Log out:
