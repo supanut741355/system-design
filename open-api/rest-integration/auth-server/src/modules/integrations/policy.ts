@@ -84,3 +84,24 @@ export function checkRotatePolicy(memberships: Membership[], grantedTeamIds: str
   }
   return { result: 'allowed' };
 }
+
+// ---------------------------------------------------------------------------
+// Who may REVOKE an integration (DESIGN.md §4.4, A4):
+// integrations:revoke in ANY team the integration has a grant on.
+//
+//   member of no granted team          -> 'not_found' (404, same as detail)
+//   member, but revoke in none of them -> 'denied'    (403)
+//   revoke in at least one             -> 'allowed'
+//
+// ANY, not ALL: revoking only REMOVES access. If ERP Sync is misbehaving in
+// Beta, Beta's owner must be able to pull the plug without asking Alpha.
+// (Compare rotate, which HANDS OUT access to every team and so needs ALL.)
+// ---------------------------------------------------------------------------
+export type RevokeAccess = 'allowed' | 'denied' | 'not_found';
+
+export function checkRevokePolicy(memberships: Membership[], grantedTeamIds: string[]): RevokeAccess {
+  const granted = new Set(grantedTeamIds);
+  const shared = memberships.filter((m) => granted.has(m.teamId));
+  if (shared.length === 0) return 'not_found';
+  return shared.some((m) => m.permissions.includes('integrations:revoke')) ? 'allowed' : 'denied';
+}

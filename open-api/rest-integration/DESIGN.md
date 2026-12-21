@@ -630,6 +630,11 @@ sequenceDiagram
     O-->>C: 401 invalid_token
 ```
 
+The revoke itself (auth-server):
+- `POST /v1/integrations/:id/revoke` with `{ "reason": "…" }` (optional, at most 500 characters). The integration row is locked with `FOR UPDATE`, like rotate. One `UPDATE` sets `status`, `revoked_at/by`, `revoke_reason` and `tokens_valid_after`, because the `integrations_revoked_is_final` trigger refuses any later change. The valid secrets get `revoked_at`; expired ones keep their history. An audit row records the reason and the revoked secret hints.
+- **Idempotent.** Revoking a revoked integration changes nothing, writes no audit row, and returns the same 200 body (the integration as the detail endpoint shows it, plus `tokens_valid_after`). A rotate after a revoke gets `409 integration_revoked`.
+- **ANY team.** Someone in none of its teams gets the detail endpoint's 404. A member with `integrations:revoke` in none of them gets 403 and a denied audit row.
+
 How propagation works:
 - order-service keeps an in-memory map `integration_id → tokens_valid_after` and rejects any token where `iat ≤ tokens_valid_after`.
 - **The denylist only needs to cover one token TTL.** After 5 minutes every older token has expired anyway, so the feed returns only recent entries and the map prunes itself.

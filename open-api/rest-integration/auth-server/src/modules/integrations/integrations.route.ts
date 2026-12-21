@@ -5,6 +5,7 @@
 //   GET  /v1/teams/:teamId/integrations      list: integrations:read in THAT team
 //   GET  /v1/integrations/:id                detail: integrations:read in ANY granted team
 //   POST /v1/integrations/:id/rotate-secret  rotate: integrations:rotate in EVERY granted team
+//   POST /v1/integrations/:id/revoke         revoke: integrations:revoke in ANY granted team
 //
 // POST order (each step stops the request; nothing is written until step 5):
 //   1-2. body shape           400 invalid_request
@@ -36,11 +37,13 @@ import {
   listSecrets,
   listTeamIntegrations,
   lockIntegration,
+  markRevoked,
+  revokeValidSecrets,
   rotateOutSecrets,
   setTokensValidAfter,
 } from './integrations.repo.js';
-import { checkCreatePolicy, checkReadAccess, checkRotatePolicy } from './policy.js';
-import { CreateIntegrationBody, RotateSecretBody } from './schemas.js';
+import { checkCreatePolicy, checkReadAccess, checkRevokePolicy, checkRotatePolicy } from './policy.js';
+import { CreateIntegrationBody, RevokeBody, RotateSecretBody } from './schemas.js';
 
 export const integrationsRouter = Router();
 
@@ -279,4 +282,75 @@ integrationsRouter.post('/integrations/:id/rotate-secret', async (req, res) => {
       : null,
     tokens_valid_after: result.tokensValidAfter?.toISOString() ?? null,
   });
+});
+
+// ---------------------------------------------------------------------------
+// Revoke (step 18, DESIGN.md §8.4): the kill switch. Idempotent and terminal.
+//
+//   POST /v1/integrations/:id/revoke   { "reason": "leaked in a log" }   (reason optional)
+//
+//   1. id + body shape             404 / 400
+//   2. policy: revoke in ANY       404 (no shared team) / 403 + denied audit
+//      granted team
+//   3. ONE transaction:
+//      lock the integration row    (a concurrent rotate or revoke waits; a rotate
+//                                   that runs after this gets 409)
+//      already revoked?            -> nothing to do: same 200 as the first time
+//      status = revoked, revoked_at/by/reason, tokens_valid_after = now()
+//      valid secrets -> revoked    (POST /oauth/token: invalid_client from now on)
+//      audit row
+//   -> 200 with the integration as the detail endpoint shows it
+//
+// Tokens issued before this keep working on order-service until it learns
+// about the revocation (step 19: within ~10 s) or they expire (5 min).
+// ---------------------------------------------------------------------------
+integrationsRouter.post('/integrations/:id/revoke', async (req, res) => {
+  const user = currentUser(req);
+  const notFound = new HttpProblem(404, 'integration_not_found', 'Integration not found');
+
+  // 1.
+  const id = req.params.id;
+  const row = isUuid(id) ? await findIntegration(id.toLowerCase()) : undefined;
+  if (!row) throw notFound;
+  const { reason } = parseBody(RevokeBody, req.body ?? {});
+  const teamIds = row.grants.map((g) => g.team_id);
+
+  // 2.
+  const access = checkRevokePolicy(await listMemberships(user.id), teamIds);
+  if (access === 'not_found') throw notFound;
+  if (access === 'denied') {
+    await writeDeniedAudit({
+      actorType: 'user',
+      actorId: user.id,
+      action: 'integration.revoked',
+      integrationId: row.id,
+      teamIds,
+      metadata: { reason: 'insufficient_team_permission', permission: 'integrations:revoke' },
+    });
+    throw new HttpProblem(403, 'insufficient_team_permission', 'You need integrations:revoke in one of its teams', {
+      permission: 'integrations:revoke',
+    });
+  }
+
+  // 3.
+  const tokensValidAfter = await withTransaction(async (client) => {
+    const locked = await lockIntegration(client, row.id);
+    if (locked?.status === 'revoked') return locked.tokens_valid_after; // already done: no change, no audit row
+
+    const revoked = await markRevoked(client, { integrationId: row.id, revokedBy: user.id, reason });
+    const secretHints = await revokeValidSecrets(client, row.id);
+    await writeAudit(client, {
+      actorType: 'user',
+      actorId: user.id,
+      action: 'integration.revoked',
+      integrationId: row.id,
+      teamIds,
+      metadata: { reason, revoked_secret_hints: secretHints, tokens_valid_after: revoked.tokens_valid_after },
+    });
+    return revoked.tokens_valid_after;
+  });
+
+  // Read it back after COMMIT, so a repeated call returns exactly the same body.
+  const after = (await findIntegration(row.id))!;
+  res.json({ ...toSummary(after), tokens_valid_after: tokensValidAfter?.toISOString() ?? null });
 });

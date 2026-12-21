@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Membership } from '../../lib/permissions.js';
-import { checkCreatePolicy, checkReadAccess, checkRotatePolicy } from './policy.js';
+import { checkCreatePolicy, checkReadAccess, checkRevokePolicy, checkRotatePolicy } from './policy.js';
 
 const ALPHA = 'a1fa0000-0000-4000-8000-00000000000a';
 const BETA = 'be7a0000-0000-4000-8000-00000000000b';
@@ -131,5 +131,38 @@ describe('checkRotatePolicy: integrations:rotate in EVERY granted team', () => {
 
   test('read is not enough', () => {
     assert.deepEqual(checkRotatePolicy([m(ALPHA, 'admin', ['integrations:read'])], POS), { result: 'denied', teamId: ALPHA });
+  });
+});
+
+describe('checkRevokePolicy: integrations:revoke in ANY granted team', () => {
+  const carol = [m(BETA, 'owner', ALL, true)];
+  const dave = [m(ALPHA, 'owner', ALL)]; // owner of Alpha, not the primary owner
+  const ERP = [ALPHA, BETA];
+  const POS = [ALPHA];
+
+  test('#15 carol revokes ERP Sync: revoke in Beta is enough, even though she is not in Alpha', () => {
+    assert.equal(checkRevokePolicy(carol, ERP), 'allowed');
+  });
+
+  test('#14 bob revokes POS Alpha: admins have no revoke -> denied', () => {
+    assert.equal(checkRevokePolicy(bob, POS), 'denied');
+  });
+
+  test('alice: revoke in Alpha (owner) but not in Beta (admin) -> allowed for ERP Sync', () => {
+    assert.equal(checkRevokePolicy(alice, ERP), 'allowed');
+  });
+
+  test('#23 dave after Alpha owners lose revoke -> denied', () => {
+    const daveNoRevoke = [m(ALPHA, 'owner', ALL.filter((p) => p !== 'integrations:revoke'))];
+    assert.equal(checkRevokePolicy(dave, POS), 'allowed');
+    assert.equal(checkRevokePolicy(daveNoRevoke, POS), 'denied');
+  });
+
+  test('carol and POS Alpha (no shared team) -> not_found', () => {
+    assert.equal(checkRevokePolicy(carol, POS), 'not_found');
+  });
+
+  test('revoke in a team the integration does NOT reach does not count', () => {
+    assert.equal(checkRevokePolicy([m(BETA, 'owner', ALL), m(ALPHA, 'admin', ADMIN)], POS), 'denied');
   });
 });

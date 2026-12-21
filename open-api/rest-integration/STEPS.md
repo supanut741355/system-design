@@ -71,8 +71,8 @@ Each step lists what it adds and how to check it.
 
 - [x] **17. Rotate secret with a grace period**
   Check: scenarios 11–12, plus the old secret dying when grace is 0. Rotating again during a grace period kills the older secret, so at most 2 are ever valid, even with 10 rotations at once (`FOR UPDATE`). A token issued right after a grace-0 rotation still has `iat` after `tokens_valid_after`.
-- [ ] **18. Revoke integration**
-  Check: scenario 14, and the token endpoint returns `invalid_client`.
+- [x] **18. Revoke integration**
+  Check: scenario 14, and the token endpoint returns `invalid_client`. Also scenarios 15 and 23. A repeat revoke returns the same 200 body and writes no new audit row, and rotating afterwards gives 409. Racing 5 rotates against 5 revokes ends revoked, with no working secret.
 - [ ] **19. Revocation feed + denylist poller in order-service**
   Check: scenarios 13 and 15, where an existing token gets 401 within 10 seconds.
 
@@ -206,6 +206,12 @@ Rotate a secret (`<id>` of the integration). The response holds the new `client_
 
 ```bash
 curl -s -b jar.txt -X POST localhost:3001/v1/integrations/<id>/rotate-secret -H 'content-type: application/json' -H "X-CSRF-Token: $(awk '$6=="csrf_token"{print $7}' jar.txt)" -d '{"grace_period_seconds":3600}' | jq
+```
+
+Revoke an integration. This is final: new tokens get `invalid_client` at once, and tokens already issued stop working on order-service once step 19 is in:
+
+```bash
+curl -s -b jar.txt -X POST localhost:3001/v1/integrations/<id>/revoke -H 'content-type: application/json' -H "X-CSRF-Token: $(awk '$6=="csrf_token"{print $7}' jar.txt)" -d '{"reason":"key leaked"}' | jq
 ```
 
 As alice (the primary owner of Alpha), give Alpha's admin role `orders:cancel`. A `PUT` replaces the whole set, so send all of it:

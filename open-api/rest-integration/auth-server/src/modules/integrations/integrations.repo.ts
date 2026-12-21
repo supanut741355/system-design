@@ -65,9 +65,12 @@ export async function insertSecret(
  * (or, from step 18, revoke) of the SAME integration waits here, so two rotations
  * can't both turn "current" into "grace" and insert two current secrets.
  */
-export async function lockIntegration(client: pg.PoolClient, id: string): Promise<{ status: 'active' | 'revoked' } | undefined> {
-  const { rows } = await client.query<{ status: 'active' | 'revoked' }>(
-    'SELECT status FROM integrations WHERE id = $1 FOR UPDATE',
+export async function lockIntegration(
+  client: pg.PoolClient,
+  id: string,
+): Promise<{ status: 'active' | 'revoked'; tokens_valid_after: Date | null } | undefined> {
+  const { rows } = await client.query<{ status: 'active' | 'revoked'; tokens_valid_after: Date | null }>(
+    'SELECT status, tokens_valid_after FROM integrations WHERE id = $1 FOR UPDATE',
     [id],
   );
   return rows[0];
@@ -111,6 +114,40 @@ export async function setTokensValidAfter(client: pg.PoolClient, integrationId: 
     [integrationId],
   );
   return rows[0]!.tokens_valid_after;
+}
+
+// ---------------------------------------------------------------------------
+// Revoke (step 18). Inside the caller's transaction, after lockIntegration.
+// ---------------------------------------------------------------------------
+
+/**
+ * active -> revoked, in ONE update: the integrations_revoked_is_final trigger
+ * refuses any later change to a revoked row. tokens_valid_after = now() makes
+ * order-service refuse every token issued so far (step 19).
+ */
+export async function markRevoked(
+  client: pg.PoolClient,
+  values: { integrationId: string; revokedBy: string; reason: string | null },
+): Promise<{ revoked_at: Date; tokens_valid_after: Date }> {
+  const { rows } = await client.query<{ revoked_at: Date; tokens_valid_after: Date }>(
+    `UPDATE integrations
+     SET status = 'revoked', revoked_at = now(), revoked_by = $2, revoke_reason = $3, tokens_valid_after = now()
+     WHERE id = $1
+     RETURNING revoked_at, tokens_valid_after`,
+    [values.integrationId, values.revokedBy, values.reason],
+  );
+  return rows[0]!;
+}
+
+/** The still-valid secrets (current + grace) become revoked. Expired ones keep their history. */
+export async function revokeValidSecrets(client: pg.PoolClient, integrationId: string): Promise<string[]> {
+  const { rows } = await client.query<{ secret_hint: string }>(
+    `UPDATE integration_secrets SET revoked_at = now()
+     WHERE integration_id = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
+     RETURNING secret_hint`,
+    [integrationId],
+  );
+  return rows.map((r) => r.secret_hint);
 }
 
 // ---------------------------------------------------------------------------
