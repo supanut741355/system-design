@@ -23,6 +23,13 @@ const EnvSchema = z.object({
   // (its jwks_uri); configured directly to keep startup simple.
   JWKS_URL: z.url({ protocol: /^https?$/ }).optional(),
   JWKS_CACHE_MAX_AGE_SECONDS: z.coerce.number().int().min(1).max(86_400).default(300),
+  // The revocation feed (DESIGN.md §8.4). Defaults to ISSUER + /internal/v1/revocations.
+  REVOCATIONS_URL: z.url({ protocol: /^https?$/ }).optional(),
+  // How often to poll it = the worst-case delay before a revoke takes effect here.
+  // Well under the 5-minute token lifetime, or polling would be pointless.
+  REVOCATION_POLL_SECONDS: z.coerce.number().int().min(1).max(60).default(10),
+  // Sent as X-Internal-Key. Same value as in auth-server/.env.
+  INTERNAL_API_KEY: z.string().min(32, 'must be at least 32 characters, the same value as in auth-server/.env'),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
@@ -37,4 +44,7 @@ export const config = Object.freeze({
   issuer: parsed.data.ISSUER,
   jwksUrl: parsed.data.JWKS_URL ?? `${parsed.data.ISSUER}/.well-known/jwks.json`,
   jwksCacheMaxAgeMs: parsed.data.JWKS_CACHE_MAX_AGE_SECONDS * 1000,
+  revocationsUrl: parsed.data.REVOCATIONS_URL ?? `${parsed.data.ISSUER}/internal/v1/revocations`,
+  revocationPollSeconds: parsed.data.REVOCATION_POLL_SECONDS,
+  internalApiKey: parsed.data.INTERNAL_API_KEY,
 });

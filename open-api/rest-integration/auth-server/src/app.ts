@@ -13,6 +13,7 @@ import { requestLog } from './middleware/request-log.js';
 import { authRouter } from './modules/auth/auth.route.js';
 import { healthRouter } from './modules/health/health.route.js';
 import { integrationsRouter } from './modules/integrations/integrations.route.js';
+import { internalRouter } from './modules/internal/revocations.route.js';
 import { meRouter } from './modules/me/me.route.js';
 import { oauthRouter } from './modules/oauth/token.route.js';
 import { teamsRouter } from './modules/teams/teams.route.js';
@@ -56,6 +57,8 @@ export function createApp(): Express {
   app.use(healthRouter);
   app.use(jwksRouter);
   app.use(discoveryRouter);
+  // 3b. service-to-service: X-Internal-Key, no cookies, no CORS (browsers never call it)
+  app.use(internalRouter);
 
   // 4. browser-facing routes: CORS first (it also answers preflight OPTIONS),
   //    then refuse state-changing requests from origins not on the allowlist
