@@ -40,3 +40,14 @@ export type GrantInput = CreateIntegrationInput['grants'][number];
 export const RotateSecretBody = z.object({
   grace_period_seconds: z.number().int().min(0).max(86_400).default(3_600),
 });
+
+// POST /v1/integrations/:id/revoke (DESIGN.md §7.1). The reason is optional,
+// shown in the detail and kept in the audit log. Blank counts as no reason.
+export const RevokeBody = z.object({
+  reason: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .transform((r) => (r ? r : null)),
+});
