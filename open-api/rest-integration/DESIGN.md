@@ -722,6 +722,7 @@ open-api/rest-integration/
 │   ├── 00_init.sh                # roles + DBs, then runs auth/*.sql and order/*.sql
 │   ├── auth/  01_schema.sql  02_seed.sql
 │   └── order/ 01_schema.sql  02_seed.sql
+├── demo/demo.sh                  # the 28 scenarios of §12 against the running services: PASS/FAIL, exit code
 ├── auth-server/                  # :3001
 │   ├── package.json  tsconfig.json
 │   └── src/
@@ -765,6 +766,8 @@ The two services stay **independent**, with no shared package. The few permissio
 ---
 
 ## 12. Demo scenarios (acceptance tests)
+
+`demo/demo.sh` runs all 28 against the running services and prints PASS or FAIL for each (STEPS.md, "How to run").
 
 | # | Actor | Action | Expected |
 | --- | --- | --- | --- |

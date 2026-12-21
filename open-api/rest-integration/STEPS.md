@@ -78,11 +78,12 @@ Each step lists what it adds and how to check it.
 
 ## H. Demo
 
-- [ ] **20. Demo script covering all 28 scenarios in DESIGN.md §12**
+- [x] **20. Demo script covering all 28 scenarios in DESIGN.md §12**
+  `demo/demo.sh`: 28 of 28 pass in about 20 s. It can run again right away (back-to-back runs wait out the `/oauth/token` rate limit), and it cleans up even after an interrupt. Against an order-service that polls every 30 s, #13 fails as it should.
 
 ---
 
-## How to run (so far)
+## How to run
 
 ```bash
 docker compose up -d
@@ -115,6 +116,14 @@ K=$(openssl rand -base64 32) && sed -i '' "s|^INTERNAL_API_KEY=.*|INTERNAL_API_K
 ```bash
 cd order-service && npm run dev
 ```
+
+**The demo**: all 28 scenarios of DESIGN.md §12 against the two running services (a third terminal). It prints what it expects and what came back for each, and exits 0 only if all 28 pass:
+
+```bash
+./demo/demo.sh
+```
+
+It creates its own integrations ("ERP Sync (demo 142501)" …). On exit, even after Ctrl-C, it puts Alpha's role permissions back and revokes what it created, so it can run again and again. Needs `curl`, `jq`, `docker` (scenario 16 runs one SQL statement) and `perl`. Two runs within a minute hit the `/oauth/token` rate limit (10 a minute per IP); the script then waits as `Retry-After` says.
 
 Unit tests (no server or database needed):
 
