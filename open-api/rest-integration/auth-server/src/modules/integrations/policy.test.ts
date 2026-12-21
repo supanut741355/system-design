@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Membership } from '../../lib/permissions.js';
-import { checkCreatePolicy, checkReadAccess } from './policy.js';
+import { checkCreatePolicy, checkReadAccess, checkRotatePolicy } from './policy.js';
 
 const ALPHA = 'a1fa0000-0000-4000-8000-00000000000a';
 const BETA = 'be7a0000-0000-4000-8000-00000000000b';
@@ -99,5 +99,37 @@ describe('checkReadAccess: integrations:read in ANY granted team', () => {
 
   test('no memberships at all -> not_found', () => {
     assert.equal(checkReadAccess([], [ALPHA]), 'not_found');
+  });
+});
+
+describe('checkRotatePolicy: integrations:rotate in EVERY granted team', () => {
+  const carol = [m(BETA, 'owner', ALL, true)];
+  const ERP = [ALPHA, BETA]; // ERP Sync's teams
+  const POS = [ALPHA]; // POS Alpha's
+
+  test('alice rotates ERP Sync: rotate in Alpha (owner) and in Beta (admin) -> allowed', () => {
+    assert.deepEqual(checkRotatePolicy(alice, ERP), { result: 'allowed' });
+  });
+
+  test('#11 carol rotates ERP Sync: primary owner of Beta, but not in Alpha -> denied, Alpha', () => {
+    assert.deepEqual(checkRotatePolicy(carol, ERP), { result: 'denied', teamId: ALPHA });
+  });
+
+  test('bob rotates POS Alpha (admins have rotate) -> allowed; ERP Sync -> denied, Beta', () => {
+    assert.deepEqual(checkRotatePolicy(bob, POS), { result: 'allowed' });
+    assert.deepEqual(checkRotatePolicy(bob, ERP), { result: 'denied', teamId: BETA });
+  });
+
+  test('a member whose role lost rotate -> denied, that team', () => {
+    const bobNoRotate = [m(ALPHA, 'admin', ADMIN.filter((p) => p !== 'integrations:rotate'))];
+    assert.deepEqual(checkRotatePolicy(bobNoRotate, POS), { result: 'denied', teamId: ALPHA });
+  });
+
+  test('carol and POS Alpha (no shared team) -> not_found, like the detail endpoint', () => {
+    assert.deepEqual(checkRotatePolicy(carol, POS), { result: 'not_found' });
+  });
+
+  test('read is not enough', () => {
+    assert.deepEqual(checkRotatePolicy([m(ALPHA, 'admin', ['integrations:read'])], POS), { result: 'denied', teamId: ALPHA });
   });
 });

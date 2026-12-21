@@ -4,6 +4,7 @@
 //   POST /v1/integrations                    create (below)
 //   GET  /v1/teams/:teamId/integrations      list: integrations:read in THAT team
 //   GET  /v1/integrations/:id                detail: integrations:read in ANY granted team
+//   POST /v1/integrations/:id/rotate-secret  rotate: integrations:rotate in EVERY granted team
 //
 // POST order (each step stops the request; nothing is written until step 5):
 //   1-2. body shape           400 invalid_request
@@ -34,9 +35,12 @@ import {
   type IntegrationSummaryRow,
   listSecrets,
   listTeamIntegrations,
+  lockIntegration,
+  rotateOutSecrets,
+  setTokensValidAfter,
 } from './integrations.repo.js';
-import { checkCreatePolicy, checkReadAccess } from './policy.js';
-import { CreateIntegrationBody } from './schemas.js';
+import { checkCreatePolicy, checkReadAccess, checkRotatePolicy } from './policy.js';
+import { CreateIntegrationBody, RotateSecretBody } from './schemas.js';
 
 export const integrationsRouter = Router();
 
@@ -180,5 +184,99 @@ integrationsRouter.get('/integrations/:id', async (req, res) => {
       revoked_at: s.revoked_at?.toISOString() ?? null,
       last_used_at: s.last_used_at?.toISOString() ?? null,
     })),
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Rotate secret (step 17, DESIGN.md §8.3).
+//
+//   POST /v1/integrations/:id/rotate-secret   { "grace_period_seconds": 3600 }
+//
+//   1. id + body shape            404 / 400
+//   2. policy: rotate in EVERY    404 (no shared team) / 403 + denied audit
+//      granted team
+//   3. ONE transaction:
+//      lock the integration row (FOR UPDATE: concurrent rotations take turns)
+//      still active?              409 integration_revoked
+//      grace secret -> expired, current -> grace (or expired if grace = 0)
+//      insert the new secret
+//      grace = 0: tokens_valid_after = now() (tokens already issued stop working, §8.4)
+//      audit row
+//   -> 200 with the NEW secret, shown once
+//
+// With grace > 0 the partner deploys the new secret while the old one still
+// works, and can watch the old one's last_used_at (detail endpoint) drop off.
+// ---------------------------------------------------------------------------
+integrationsRouter.post('/integrations/:id/rotate-secret', async (req, res) => {
+  const user = currentUser(req);
+  const notFound = new HttpProblem(404, 'integration_not_found', 'Integration not found');
+
+  // 1.
+  const id = req.params.id;
+  const row = isUuid(id) ? await findIntegration(id.toLowerCase()) : undefined;
+  if (!row) throw notFound;
+  const { grace_period_seconds: grace } = parseBody(RotateSecretBody, req.body ?? {});
+  const teamIds = row.grants.map((g) => g.team_id);
+
+  // 2.
+  const access = checkRotatePolicy(await listMemberships(user.id), teamIds);
+  if (access.result === 'not_found') throw notFound;
+  if (access.result === 'denied') {
+    await writeDeniedAudit({
+      actorType: 'user',
+      actorId: user.id,
+      action: 'integration.secret_rotated',
+      integrationId: row.id,
+      teamIds,
+      metadata: { reason: 'insufficient_team_permission', team_id: access.teamId, permission: 'integrations:rotate' },
+    });
+    throw new HttpProblem(403, 'insufficient_team_permission', `You need integrations:rotate in team ${access.teamId}`, {
+      team_id: access.teamId,
+      permission: 'integrations:rotate',
+    });
+  }
+
+  // 3.
+  const clientSecret = generateClientSecret();
+  const result = await withTransaction(async (client) => {
+    const locked = await lockIntegration(client, row.id);
+    if (locked?.status !== 'active') {
+      throw new HttpProblem(409, 'integration_revoked', 'A revoked integration cannot get a new secret');
+    }
+    const out = await rotateOutSecrets(client, row.id, grace);
+    await insertSecret(client, {
+      integrationId: row.id,
+      secretHash: hashSecret(clientSecret),
+      secretHint: secretHint(clientSecret),
+      createdBy: user.id,
+    });
+    const tokensValidAfter = grace === 0 ? await setTokensValidAfter(client, row.id) : null;
+    await writeAudit(client, {
+      actorType: 'user',
+      actorId: user.id,
+      action: 'integration.secret_rotated',
+      integrationId: row.id,
+      teamIds,
+      metadata: {
+        grace_period_seconds: grace,
+        new_secret_hint: secretHint(clientSecret),
+        previous_secret_hint: out.previous?.hint ?? null,
+        previous_secret_expires_at: out.previous?.expires_at ?? null,
+        expired_grace_secret_hints: out.expiredGraceHints,
+        tokens_valid_after: tokensValidAfter,
+      },
+    });
+    return { ...out, tokensValidAfter };
+  });
+
+  res.json({
+    id: row.id,
+    client_id: row.client_id,
+    client_secret: clientSecret, // shown ONCE, like on create
+    grace_period_seconds: grace,
+    previous_secret: result.previous
+      ? { hint: result.previous.hint, expires_at: result.previous.expires_at.toISOString() }
+      : null,
+    tokens_valid_after: result.tokensValidAfter?.toISOString() ?? null,
   });
 });

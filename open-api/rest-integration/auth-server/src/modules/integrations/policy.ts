@@ -60,3 +60,27 @@ export function checkReadAccess(memberships: Membership[], grantedTeamIds: strin
   if (shared.length === 0) return 'not_found';
   return shared.some((m) => m.permissions.includes('integrations:read')) ? 'allowed' : 'forbidden';
 }
+
+// ---------------------------------------------------------------------------
+// Who may ROTATE an integration's secret (DESIGN.md §4.4, A4):
+// integrations:rotate in EVERY team the integration has a grant on.
+//
+//   member of no granted team       -> 'not_found' (404, same as detail)
+//   missing rotate in ANY granted
+//   team (or not a member of it)    -> 'denied' + that team (403)
+//   rotate in every granted team    -> 'allowed'
+//
+// ALL, not ANY: the new secret works for every team. If a Beta-only owner
+// could rotate ERP Sync, they would receive a working key to Alpha's orders.
+// ---------------------------------------------------------------------------
+export type RotateAccess = { result: 'allowed' } | { result: 'not_found' } | { result: 'denied'; teamId: string };
+
+export function checkRotatePolicy(memberships: Membership[], grantedTeamIds: string[]): RotateAccess {
+  const byTeam = new Map(memberships.map((m) => [m.teamId, m]));
+  if (!grantedTeamIds.some((t) => byTeam.has(t))) return { result: 'not_found' };
+
+  for (const teamId of grantedTeamIds) {
+    if (!byTeam.get(teamId)?.permissions.includes('integrations:rotate')) return { result: 'denied', teamId };
+  }
+  return { result: 'allowed' };
+}

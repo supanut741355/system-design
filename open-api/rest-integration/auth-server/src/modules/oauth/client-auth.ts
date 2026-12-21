@@ -69,6 +69,7 @@ export interface AuthenticatedClient {
   integrationId: string;
   clientId: string;
   secretId: string; // which secret matched (for last_used_at)
+  tokensValidAfter: Date | null;
 }
 
 /** Returns the client, or undefined. Always one lookup + exactly 2 compares. */
@@ -84,5 +85,5 @@ export async function authenticateClient(creds: PresentedCredentials): Promise<A
   const match = findMatchingSecret(creds.clientSecret, padded);
 
   if (!client || !match || match.id === '') return undefined;
-  return { integrationId: client.integrationId, clientId: client.clientId, secretId: match.id };
+  return { integrationId: client.integrationId, clientId: client.clientId, secretId: match.id, tokensValidAfter: client.tokensValidAfter };
 }
