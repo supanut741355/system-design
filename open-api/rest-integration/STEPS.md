@@ -73,8 +73,8 @@ Each step lists what it adds and how to check it.
   Check: scenarios 11–12, plus the old secret dying when grace is 0. Rotating again during a grace period kills the older secret, so at most 2 are ever valid, even with 10 rotations at once (`FOR UPDATE`). A token issued right after a grace-0 rotation still has `iat` after `tokens_valid_after`.
 - [x] **18. Revoke integration**
   Check: scenario 14, and the token endpoint returns `invalid_client`. Also scenarios 15 and 23. A repeat revoke returns the same 200 body and writes no new audit row, and rotating afterwards gives 409. Racing 5 rotates against 5 revokes ends revoked, with no working secret.
-- [ ] **19. Revocation feed + denylist poller in order-service**
-  Check: scenarios 13 and 15, where an existing token gets 401 within 10 seconds.
+- [x] **19. Revocation feed + denylist poller in order-service**
+  Check: scenarios 13 and 15, where an existing token gets 401 within 10 seconds. Measured 9.2 s (revoke) and 6.6 s (rotate with grace 0), and a token issued right after the rotate still works. With auth-server down, the last list is kept. With no list yet (wrong key), requests get 503. An entry leaves the feed only after the token it blocks has expired.
 
 ## H. Demo
 
@@ -104,6 +104,12 @@ order-service (a second terminal; same first-time setup in `order-service/`):
 
 ```bash
 cd order-service && npm install && cp .env.example .env
+```
+
+Both `.env.example` files hold the same dev `INTERNAL_API_KEY`: the shared secret order-service sends to read auth-server's revocation feed. Both services refuse to start without it. If your `.env` files are from before step 19, copy that line into both. To use your own key, put the same value in both files:
+
+```bash
+K=$(openssl rand -base64 32) && sed -i '' "s|^INTERNAL_API_KEY=.*|INTERNAL_API_KEY=$K|" auth-server/.env order-service/.env && unset K
 ```
 
 ```bash
@@ -208,10 +214,16 @@ Rotate a secret (`<id>` of the integration). The response holds the new `client_
 curl -s -b jar.txt -X POST localhost:3001/v1/integrations/<id>/rotate-secret -H 'content-type: application/json' -H "X-CSRF-Token: $(awk '$6=="csrf_token"{print $7}' jar.txt)" -d '{"grace_period_seconds":3600}' | jq
 ```
 
-Revoke an integration. This is final: new tokens get `invalid_client` at once, and tokens already issued stop working on order-service once step 19 is in:
+Revoke an integration. This is final: new tokens get `invalid_client` at once, and tokens already issued get `401 token_revoked` on order-service within 10 s (its next poll of the revocation feed):
 
 ```bash
 curl -s -b jar.txt -X POST localhost:3001/v1/integrations/<id>/revoke -H 'content-type: application/json' -H "X-CSRF-Token: $(awk '$6=="csrf_token"{print $7}' jar.txt)" -d '{"reason":"key leaked"}' | jq
+```
+
+The revocation feed that order-service polls (needs the shared key; a user cookie doesn't work):
+
+```bash
+curl -s localhost:3001/internal/v1/revocations -H "X-Internal-Key: $(sed -n 's/^INTERNAL_API_KEY=//p' auth-server/.env)" | jq
 ```
 
 As alice (the primary owner of Alpha), give Alpha's admin role `orders:cancel`. A `PUT` replaces the whole set, so send all of it:

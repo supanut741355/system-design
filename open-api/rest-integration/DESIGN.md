@@ -436,7 +436,7 @@ There is **no `PUT`/`PATCH`/`DELETE`** on integrations. Revoke is a `POST` state
 ### 7.3 auth-server: internal
 | Method | Path | Auth | Notes |
 | --- | --- | --- | --- |
-| GET | `/internal/v1/revocations` | `X-Internal-Key` header (shared secret for the POC; mTLS or network policy in production) | `[{ integration_id, tokens_valid_after }]` for entries where `tokens_valid_after > now() - token TTL` |
+| GET | `/internal/v1/revocations` | `X-Internal-Key` header (shared secret for the POC; mTLS or network policy in production). Missing or wrong → `401 internal_key_invalid`. | `{ "window_seconds": 360, "revocations": [{ integration_id, tokens_valid_after }] }` for entries where `tokens_valid_after > now() - window`. The window is the token TTL plus 60 s for clock skew and poll delay. `Cache-Control: no-store`; no CORS. |
 
 ### 7.4 order-service (Bearer integration token)
 | Method | Path | Required permission on `:teamId` |
@@ -638,7 +638,11 @@ The revoke itself (auth-server):
 How propagation works:
 - order-service keeps an in-memory map `integration_id → tokens_valid_after` and rejects any token where `iat ≤ tokens_valid_after`.
 - **The denylist only needs to cover one token TTL.** After 5 minutes every older token has expired anyway, so the feed returns only recent entries and the map prunes itself.
+- Each answer **replaces** order-service's list, so entries that age out of the window disappear without any pruning code. An entry stays in the feed about a minute longer than the last token it blocks: in the step 19 check, the token expired at 01:57:13 and its entry left at 01:58:10.
+- The check is `iat ≤ tokens_valid_after`: whole seconds against milliseconds. A token from the same second as the revoke was issued before it. Tokens issued after it get an `iat` in the next second (§8.3), so they pass.
 - Worst-case revocation delay is the poll interval (10s). If auth-server is unreachable, order-service keeps its last list and logs a warning, so the worst case becomes the token TTL (5 min). This is a deliberate choice: keep serving with a slightly stale list rather than fail every request.
+- **No list yet** (just restarted and the feed is unreachable or refuses the key) → `503 revocations_unavailable` with `Retry-After`. Accepting every token then would undo every revocation of the last 5 minutes. A cold JWKS cache gets the same answer (§6.5).
+- The per-request cost is one in-memory `Map` lookup: no call to auth-server and no DB query.
 
 ### 8.5 Change a role's permissions (primary owner)
 
@@ -671,7 +675,7 @@ Changing a member's role follows the same shape: a primary-owner check, then one
 
 1. **Extract** `Authorization: Bearer …`. If missing → 401.
 2. **Verify** with `jwtVerify(token, JWKS, { issuer, audience: "order-service", algorithms: ["RS256"], typ: "at+jwt" })`. If invalid → 401. Pinning the algorithm blocks alg-confusion attacks.
-3. **Revocation check**: `iat ≤ revoked[sub]` → 401.
+3. **Revocation check**: `iat ≤ revoked[sub]` → 401 `token_revoked` (`WWW-Authenticate: Bearer error="invalid_token"`). No list loaded yet → 503 `revocations_unavailable` (§8.4).
 4. **Team guard**: take `teamId` from the path. If `payload.teams[teamId]` is missing → 403 `team_not_granted`.
 5. **Permission guard**: `requirePermission("orders:read")` against `payload.teams[teamId]`. If missing → 403 `insufficient_scope`.
 6. **Handler**: every SQL statement includes `WHERE team_id = $teamId`, using the *verified* path value and never a value from the body. Lookups by ID use `(id, team_id)`, so an Alpha token cannot read a Beta order by guessing its ID (IDOR).
@@ -731,7 +735,7 @@ open-api/rest-integration/
 │       │   ├── integrations/    integrations.route.ts, integrations.repo.ts, policy.ts (+ policy.test.ts), schemas.ts
 │       │   ├── oauth/           token.route.ts, client-auth.ts, integration-token.ts (teams claim + sign), oauth.repo.ts, oauth-error.ts (+ oauth.test.ts)
 │       │   └── internal/        revocations.route.ts
-│       └── lib/             secrets.ts (generate/hash/compare), audit.ts, permissions.ts (effective permissions), cookies.ts (names + attributes), rate-limit.ts (in-memory fixed window)
+│       └── lib/             secrets.ts (generate/hash/compare), audit.ts, permissions.ts (effective permissions), cookies.ts (names + attributes), rate-limit.ts (in-memory fixed window), internal-key.ts (X-Internal-Key check)
 ├── order-service/                # :3002
 │   ├── package.json  tsconfig.json
 │   └── src/

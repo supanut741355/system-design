@@ -1,8 +1,13 @@
 // The middleware every /v1 route sits behind: Bearer token -> req.integration.
-// Wires jwks.ts + verify-token.ts to the real config.
+// Wires jwks.ts + verify-token.ts + revocation-cache.ts to the real config.
+//
+//   1. a Bearer token            (verify-token.ts)
+//   2. signed by auth-server, for us, not expired   (verify-token.ts + jwks.ts)
+//   3. not revoked since it was issued              (revocation-cache.ts)
 import type { Request, RequestHandler } from 'express';
 import { config } from '../config.js';
 import { createKeyResolver } from './jwks.js';
+import { checkNotRevoked, createRevocationCache } from './revocation-cache.js';
 import { createTokenVerifier, type Integration, readBearerToken } from './verify-token.js';
 
 declare global {
@@ -15,10 +20,17 @@ declare global {
 
 export const keyResolver = createKeyResolver({ url: config.jwksUrl, cacheMaxAgeMs: config.jwksCacheMaxAgeMs });
 const verifyIntegrationToken = createTokenVerifier({ keys: keyResolver.getKey, issuer: config.issuer });
+export const revocations = createRevocationCache({
+  url: config.revocationsUrl,
+  internalKey: config.internalApiKey,
+  pollIntervalMs: config.revocationPollSeconds * 1000,
+});
 
 export const authenticateIntegration: RequestHandler = async (req, _res, next) => {
   const token = readBearerToken(req.get('authorization'));
-  req.integration = await verifyIntegrationToken(token);
+  const integration = await verifyIntegrationToken(token);
+  await checkNotRevoked(revocations, integration, { retryAfterSeconds: config.revocationPollSeconds });
+  req.integration = integration;
   next();
 };
 

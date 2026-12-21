@@ -29,6 +29,10 @@ const EnvSchema = z.object({
   // POST /oauth/token: requests per minute per IP, and successful logins per
   // minute per client_id (in memory, per process). DESIGN.md §6.2.
   TOKEN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(10),
+  // Shared secret that order-service sends as X-Internal-Key to read the
+  // revocation feed (DESIGN.md §7.3). Same value in both services' .env.
+  // No default: a missing key must stop startup, not leave the feed open.
+  INTERNAL_API_KEY: z.string().min(32, 'must be at least 32 characters (try: openssl rand -base64 32)'),
   ALLOWED_ORIGINS: z
     .string()
     .default('http://localhost:5173')
@@ -61,4 +65,5 @@ export const config = Object.freeze({
   cookieSecure: parsed.data.COOKIE_SECURE,
   allowedOrigins: parsed.data.ALLOWED_ORIGINS,
   tokenRateLimitPerMinute: parsed.data.TOKEN_RATE_LIMIT_PER_MINUTE,
+  internalApiKey: parsed.data.INTERNAL_API_KEY,
 });
